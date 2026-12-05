@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alliance Admin</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body>
+  <header><a href="/admin" class="brand">Alliance <span>Admin</span></a><button id="sign-out" hidden>Sign out</button></header>
+  <main>
+    <h1>Project dashboard</h1>
+    <form id="sign-in" class="panel">
+      <label for="token">Admin access token</label>
+      <input id="token" type="password" required>
+      <button>Sign in</button>
+    </form>
+    <p id="error" role="alert" hidden></p>
+    <section id="dashboard" hidden aria-label="Project dashboard">
+      <dl class="metrics">
+        <div><dt>Total projects</dt><dd id="total">0</dd></div>
+        <div><dt>Planned</dt><dd id="planned">0</dd></div>
+        <div><dt>Active</dt><dd id="active">0</dd></div>
+        <div><dt>Completed</dt><dd id="completed">0</dd></div>
+      </dl>
+      <div class="panel">
+        <h2>Projects</h2>
+        <form id="new-project">
+          <label>Project name<input name="name" required maxlength="120"></label>
+          <label>Initial status<select name="status"><option>Planned</option><option>Active</option><option>Completed</option></select></label>
+          <button>Add project</button>
+        </form>
+        <p id="empty">No projects yet.</p>
+        <table id="projects" hidden>
+          <thead><tr><th scope="col">Name</th><th scope="col">Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
