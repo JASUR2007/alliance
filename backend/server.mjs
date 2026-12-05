@@ -1,12 +1,8 @@
 import { createServer } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const token = process.env.ADMIN_TOKEN;
-if (!token || token.length < 24) throw new Error('Set ADMIN_TOKEN to at least 24 characters.');
-const authorization = Buffer.from(`Bearer ${token}`);
 const dataDir = process.env.DATA_DIR || 'data';
 mkdirSync(dataDir, { recursive: true });
 const db = new DatabaseSync(join(dataDir, 'alliance.sqlite'));
@@ -47,9 +43,9 @@ createServer(async (request, response) => {
   try {
     const { method, url } = request;
     if (method === 'GET' && url === '/api/health') return send(response, 200, { status: 'ok' });
-    const supplied = Buffer.from(request.headers.authorization || '');
-    if (supplied.length !== authorization.length || !timingSafeEqual(supplied, authorization)) {
-      return send(response, 401, { error: 'Enter a valid admin access token.' });
+    if ((method === 'POST' || method === 'PATCH') &&
+        request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+      return send(response, 415, { error: 'Send a JSON request body.' });
     }
     if (url === '/api/projects') {
       if (method === 'GET') return send(response, 200, list.all());

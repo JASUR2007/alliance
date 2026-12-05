@@ -8,14 +8,21 @@
   <script type="module" src="/admin.js"></script>
 </head>
 <body>
-  <header><a href="/admin" class="brand">Alliance <span>Admin</span></a><button id="sign-out" hidden>Sign out</button></header>
+  <aside class="sidebar">
+    <a class="brand" href="/admin"><span class="mark" aria-hidden="true">A</span> Alliance</a>
+    <nav aria-label="Admin navigation">
+      <a href="#overview">Overview</a>
+      <a href="#activity">Activity</a>
+      <a href="#project-list">Projects</a>
+    </nav>
+  </aside>
+  <header class="topbar">
+    <label class="search" for="search">Search projects<input id="search" type="search" placeholder="Project name or status" disabled></label>
+    <button id="theme" type="button" aria-pressed="false">Dark theme</button>
+  </header>
   <main>
-    <h1>Project dashboard</h1>
-    <form id="sign-in" class="panel">
-      <label for="token">Admin access token</label>
-      <input id="token" type="password" required>
-      <button>Sign in</button>
-    </form>
+    <h1 id="overview">Project dashboard</h1>
+    <p id="loading" role="status">Loading projects…</p>
     <p id="error" role="alert" hidden></p>
     <section id="dashboard" hidden aria-label="Project dashboard">
       <dl class="metrics">
@@ -24,7 +31,18 @@
         <div><dt>Active</dt><dd id="active">0</dd></div>
         <div><dt>Completed</dt><dd id="completed">0</dd></div>
       </dl>
-      <div class="panel">
+      <div class="insights" id="activity">
+        <section class="panel">
+          <h2>Project activity</h2>
+          <p class="hint">Projects created in the last six months</p>
+          <ul id="activity-chart" class="chart" aria-label="Monthly project counts"></ul>
+        </section>
+        <section class="panel">
+          <h2>Status breakdown</h2>
+          <div id="status-breakdown" class="breakdown"></div>
+        </section>
+      </div>
+      <div class="panel" id="project-list">
         <h2>Projects</h2>
         <form id="new-project">
           <label>Project name<input name="name" required maxlength="120"></label>
@@ -33,7 +51,7 @@
         </form>
         <p id="empty">No projects yet.</p>
         <table id="projects" hidden>
-          <thead><tr><th scope="col">Name</th><th scope="col">Status</th></tr></thead>
+          <thead><tr><th scope="col">Name</th><th scope="col">Created</th><th scope="col">Status</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>

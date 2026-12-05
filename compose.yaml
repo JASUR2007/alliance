@@ -9,7 +9,6 @@ services:
   backend:
     build: ./backend
     environment:
-      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in .env}
       DATA_DIR: /app/data
     volumes:
       - alliance-data:/app/data
