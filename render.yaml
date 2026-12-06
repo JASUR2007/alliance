@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: maya-alliance-uz
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://maya-alliance-api.onrender.com
+  - type: web
+    name: maya-alliance-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: FRONTEND_ORIGIN
+        value: https://maya-alliance-uz.onrender.com
+      - key: DATABASE_URL
+        fromDatabase:
+          name: maya-alliance-db
+          property: connectionString
+      - key: MAYA_SEED_SIZE
+        value: full
+databases:
+  - name: maya-alliance-db
+    plan: free
+    databaseName: maya
+    user: maya
+    ipAllowList: []
