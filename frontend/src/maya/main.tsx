@@ -171,7 +171,7 @@ function Overview({data,fleet,demo}:{data:Data;fleet:Equipment[];demo:ReactNode}
       </Panel>
     </div>
     <div className="columns">
-      <Panel title="Zaxira va prognoz talab" sub="30-day synthetic demand estimate"><GroupBars data={[...shortages,...data.inventory.filter(row=>!row.shortage)].slice(0,6).map(row=>({part:row.id,Available:row.available,Forecast:row.forecast.base,Incoming:row.incoming}))} fields={['Available','Forecast','Incoming']} label="part"/></Panel>
+      <Panel title="Zaxira va prognoz talab" sub="Sun’iy ma’lumotlar bo‘yicha 30 kunlik talab taxmini"><GroupBars data={[...shortages,...data.inventory.filter(row=>!row.shortage)].slice(0,6).map(row=>({part:row.id,Available:row.available,Forecast:row.forecast.base,Incoming:row.incoming}))} fields={['Available','Forecast','Incoming']} label="part"/></Panel>
       <Panel title="MAYA tahliliy tavsiyalari" sub="Sun’iy yozuvlar · Muhandis tekshiruvi kerak">
         <div className="insights-list">
           {data.alerts.slice(0,2).map(row=><div key={row.equipment}><Link to={'/equipment/'+row.equipment+'?tab=AI+Analysis'}><b>{row.equipment} · statistik og‘ish</b></Link><p>Barqaror og‘ish bali {row.score.toFixed(2)}. Tekshiruvga qaror berishdan oldin sensor og‘ishlarini ko‘ring.</p></div>)}
@@ -247,22 +247,22 @@ function Pipeline({data,mutate,openDemo,site}:{data:Data;mutate:Mutation;openDem
     finally{setBusy(false);}
   }
   return <>
-    <Panel title="Ta’mirlash jarayoni" sub={matching.length+' cases · synthetic enterprise data'} extra={<div className="actions">{['Kanban','Table'].map(value=><button key={value} aria-pressed={mode===value} onClick={()=>setMode(value)}>{uz(value)}</button>)}</div>}>
+    <Panel title="Ta’mirlash jarayoni" sub={matching.length+' ta holat · sun’iy ma’lumotlar'} extra={<div className="actions">{['Kanban','Table'].map(value=><button key={value} aria-pressed={mode===value} onClick={()=>setMode(value)}>{uz(value)}</button>)}</div>}>
       <div className="toolbar"><select aria-label="Jiddiylik" value={severity} onChange={e=>setSeverity(e.target.value)}><option value="">Barcha darajalar</option>{['Critical','High','Medium'].map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select>
       <select aria-label="Mas’ul brigada" value={team} onChange={e=>setTeam(e.target.value)}><option value="">Barcha brigadalar</option>{[...new Set(data.pipeline.map(row=>row.team))].map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select>
       <select aria-label="Uskuna turi" value={type} onChange={e=>setType(e.target.value)}><option value="">Barcha uskuna turlari</option>{[...new Set(data.fleet.map(row=>row.type))].sort().map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select>
       <label>Shu sanagacha <input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label></div>
-      {mode==='Table'?<Table head={['Case','Equipment','Issue','Severity','Part','Team','Due','Stage']} rows={matching.map(row=>[<button onClick={()=>go(row.id)}>{row.id}</button>,row.equipment,row.issue,<Badge value={row.severity}/>,row.part??'—',row.team,row.due,data.stages[row.stage]])}/>:<div className="kanban">{data.stages.map((stage,index)=><section key={stage}><h3>{stage} <small>{matching.filter(row=>row.stage===index).length}</small></h3>
-        {matching.filter(row=>row.stage===index).map(row=><button className="case-card" key={row.id} onClick={()=>go(row.id)}><span><b>{row.equipment}</b><Badge value={row.severity}/></span><strong>{row.issue}</strong><small>{row.id} · {row.part??'No mapped part'} · {row.due}</small></button>)}</section>)}</div>}
+      {mode==='Table'?<Table head={['Case','Equipment','Issue','Severity','Part','Team','Due','Stage']} rows={matching.map(row=>[<button onClick={()=>go(row.id)}>{row.id}</button>,row.equipment,row.issue,<Badge value={row.severity}/>,row.part??'—',row.team,row.due,data.stages[row.stage]])}/>:<div className="kanban">{data.stages.map((stage,index)=><section key={stage}><h3>{uz(stage)} <small>{matching.filter(row=>row.stage===index).length}</small></h3>
+        {matching.filter(row=>row.stage===index).map(row=><button className="case-card" key={row.id} onClick={()=>go(row.id)}><span><b>{row.equipment}</b><Badge value={row.severity}/></span><strong>{uz(row.issue)}</strong><small>{row.id} · {row.part??'Mos ehtiyot qism yo‘q'} · {row.due}</small></button>)}</section>)}</div>}
     </Panel>
     {selected&&<div className="drawer-backdrop"><section className="drawer" role="dialog" aria-modal="true" aria-label="Ta’mirlash holati tafsilotlari">
-      <Panel title={selected.id+' · '+selected.equipment} sub={selected.issue} extra={<button onClick={()=>navigate('/pipeline')} aria-label="Holatni yopish">Yopish</button>}>
+      <Panel title={selected.id+' · '+selected.equipment} sub={uz(selected.issue)} extra={<button onClick={()=>navigate('/pipeline')} aria-label="Holatni yopish">Yopish</button>}>
         <div className="toolbar"><Badge value={data.stages[selected.stage]}/><Badge value={selected.severity}/><span>{selected.team} · {selected.due}</span></div>
         <Table head={['Required part','Available','Reserved for case','Readiness']} rows={[[selected.part??'—',part?.available??'—',selected.held,selected.held?'Reserved':part?.available?'Available':'Check stock']]}/>
         <div className="toolbar"><Link to={'/equipment/'+selected.equipment+'?tab=AI+Analysis'}>Tahlil, telemetriya va o‘xshash uskunalar →</Link><Link to="/inventory">Zaxiralarga o‘tish →</Link><Link to={'/ai-assistant?context='+selected.equipment}>MAYA yordamchisidan so‘rash →</Link></div>
         {selected.id==='CASE-001'?<div className="toolbar"><button className="primary" onClick={openDemo}>PUMP-104 ssenariysini davom ettirish</button></div>:selected.stage===5?
           <ObjectForm fields={ [['hours','Actual downtime (h)','number'],['cost','Repair cost (UZS)','number'],['cause','Confirmed cause']] } onSubmit={advance} button="Record completed repair"/>:
-          selected.stage<6&&<div className="toolbar"><button className="primary" disabled={busy} onClick={()=>{if(selected.stage<2||window.confirm('Confirm this operational transition?'))void advance();}}>Keyingi bosqich: {uz(data.stages[selected.stage+1])}</button></div>}
+          selected.stage<6&&<div className="toolbar"><button className="primary" disabled={busy} onClick={()=>{if(selected.stage<2||window.confirm(uz('Confirm this operational transition?')))void advance();}}>Keyingi bosqich: {uz(data.stages[selected.stage+1])}</button></div>}
         {error&&<p className="error" role="alert">{uz(error)}</p>}
       </Panel>
       <Panel title="Holat tarixi"><Table head={['Stage','Event','Recorded']} rows={events.map(row=>[data.stages[row.stage],row.note,row.created])}/></Panel>
@@ -341,7 +341,7 @@ function Predictions({data,equipment}:{data:Data;equipment:string}) {
     {alerts.map(alert=><article className="alert-record" key={alert.equipment}>
       <div className="toolbar"><Link to={'/equipment/'+alert.equipment}><strong>{alert.equipment}</strong></Link><Badge value={alert.reviewed?'Confirmed':'Pending review'}/><span>Eng yuqori og‘ish bali <b>{alert.score.toFixed(2)}</b></span></div>
       <Table head={['Measurement','Latest','Historical median','Demo threshold','Signal']} rows={Object.entries(alert.evidence).filter(([,v])=>v.persistent||v.thresholdAlert).map(([key,v])=>[key,v.value+' '+sensors[key as Sensor],v.baseline.toFixed(2),v.threshold,[v.persistent?'Persistent anomaly':'',v.thresholdAlert?'Threshold exceeded':''].filter(Boolean).join(' · ')])}/>
-      {alert.equipment==='PUMP-104'&&<p className="callout">Inspect the bearing, lubrication and alignment. Synthetic comparable case: {data.similarCase.equipment} · {data.similarCase.date} · {data.similarCase.finding}.</p>}
+      {alert.equipment==='PUMP-104'&&<p className="callout">Podshipnik, moylash va val tekisligini tekshiring. O‘xshash namoyish holati: {data.similarCase.equipment} · {data.similarCase.date} · {uz(data.similarCase.finding)}.</p>}
     </article>)}
   </Panel>;
 }
@@ -404,11 +404,11 @@ type Purchase={id:string;part:string;supplier_name:string;date:string;quantity:n
 function RecordFeed({path}:{path:'/history'|'/procurement'}) {
   const [rows,setRows]=useState<(Purchase|Repair)[]>([]);
   const [page,setPage]=useState(0);
-  const [status,setStatus]=useState('Loading records…');
-  useEffect(()=>{let active=true;api<(Purchase|Repair)[]>(path).then(result=>{if(active){setRows(result);setStatus('');}}).catch(error=>{if(active)setStatus(toMessage(error));});return()=>{active=false;};},[path]);
+  const [status,setStatus]=useState('Yozuvlar yuklanmoqda…');
+  useEffect(()=>{let active=true;api<(Purchase|Repair)[]>(path).then(result=>{if(active){setRows(result);setStatus('');}}).catch(error=>{if(active)setStatus(uz(toMessage(error)));});return()=>{active=false;};},[path]);
   const visible=rows.slice(page*20,page*20+20);
   return <Panel title={path==='/history'?'Repair history':'Purchase orders and expected deliveries'}>
-    {status?<p className="empty" role="status">{status}</p>:path==='/history'?<RepairTable rows={visible as Repair[]}/>:<Table head={['Order','Part','Supplier','Arrival / Receipt','Units','Cost','Lead time','Status']} rows={(visible as Purchase[]).map(row=>[row.id,row.part,row.supplier_name,row.date,row.quantity,money(row.cost),row.lead+' kun',row.status])}/>}
+    {status?<p className="empty" role="status">{uz(status)}</p>:path==='/history'?<RepairTable rows={visible as Repair[]}/>:<Table head={['Order','Part','Supplier','Arrival / Receipt','Units','Cost','Lead time','Status']} rows={(visible as Purchase[]).map(row=>[row.id,row.part,row.supplier_name,row.date,row.quantity,money(row.cost),row.lead+' kun',row.status])}/>}
     <div className="toolbar"><button disabled={!page} onClick={()=>setPage(page-1)}>Oldingi sahifa</button><span>{rows.length} yozuv</span><button disabled={(page+1)*20>=rows.length} onClick={()=>setPage(page+1)}>Keyingi sahifa</button></div>
   </Panel>;
 }
@@ -528,7 +528,7 @@ function DataSources({data,mutate}:{data:Data;mutate:Mutation}) {
 }
 function Settings({data,start,reset}:{data:Data;start:()=>void;reset:()=>void}) {
   return <div className="columns">
-    <div className="stack"><Panel title="Namoyish boshqaruvi" sub="Korxonaning sun’iy ma’lumotlari"><div className="toolbar"><button className="primary" onClick={start}>PUMP-104 namoyishini ochish</button><button onClick={()=>{if(window.confirm('Restart the simulated scenario?'))reset();}}>Ssenariyni tiklash</button></div></Panel>
+    <div className="stack"><Panel title="Namoyish boshqaruvi" sub="Korxonaning sun’iy ma’lumotlari"><div className="toolbar"><button className="primary" onClick={start}>PUMP-104 namoyishini ochish</button><button onClick={()=>{if(window.confirm(uz('Restart the simulated scenario?')))reset();}}>Ssenariyni tiklash</button></div></Panel>
     <Panel title="Model holati"><Table head={['Capability','Status']} rows={[['Anomaly engine','Robust median / MAD v1'],['Failure probability','Unavailable'],['OpenRouter',data.provider?'Configured':'Unavailable'],['Initial historical snapshot',data.date]]}/></Panel></div>
     <Panel title="Faollik jurnali"><Activity data={data}/></Panel>
   </div>;
@@ -572,8 +572,8 @@ function App() {
   const results=normalized&&data?[
     ...data.fleet.map(row=>({label:row.id+' · '+row.name,path:'/equipment/'+row.id})),
     ...data.inventory.map(row=>({label:row.id+' · '+row.name,path:'/inventory'})),
-    ...data.alerts.map(row=>({label:row.equipment+' · anomaly alert',path:'/equipment/'+row.equipment+'?tab=AI+Analysis'})),
-    ...data.pipeline.map(row=>({label:row.id+' · '+row.equipment+' · '+row.issue,path:'/pipeline?case='+row.id})),
+    ...data.alerts.map(row=>({label:row.equipment+' · og‘ish ogohlantirishi',path:'/equipment/'+row.equipment+'?tab=AI+Analysis'})),
+    ...data.pipeline.map(row=>({label:row.id+' · '+row.equipment+' · '+uz(row.issue),path:'/pipeline?case='+row.id})),
     ...data.work.map(row=>({label:row.equipment+' · '+row.status+' work order',path:'/maintenance'})),
   ].filter(row=>row.label.toLowerCase().includes(normalized)).slice(0,8):[];
   const headerDescriptions:Record<string,string>={
