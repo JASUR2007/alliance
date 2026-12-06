@@ -1,0 +1,12 @@
+{
+  "name": "maya-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "maya-industrial-intelligence": "file:..",
+    "pg": "^8.16.3"
+  }
+}
