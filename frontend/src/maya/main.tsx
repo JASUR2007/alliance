@@ -669,7 +669,7 @@ function App() {
     </aside>
     {mobile&&<button className="overlay" aria-label="Menyuni yopish" onClick={()=>setMobile(false)}/>}
     <header className="topbar">
-      <button className="icon" aria-label="Yon menyuni ochish yoki yopish" onClick={()=>{if(window.innerWidth<=760)setMobile(!mobile);else setCollapsed(!collapsed);}}>{icon('menu-2-line')}</button>
+      <button className="icon nav-trigger" aria-label="Yon menyuni ochish yoki yopish" onClick={()=>{if(window.matchMedia('(max-width: 1024px)').matches)setMobile(!mobile);else setCollapsed(!collapsed);}}>{icon('menu-2-line')}</button>
       <span className="breadcrumb">Ish maydoni {icon('arrow-right-s-line')} <b>{localized(page)}</b></span>
       <div className="search"><label>{icon('search-line')}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Uskuna yoki ehtiyot qismni qidirish" aria-label="Umumiy qidiruv"/></label>
       {normalized&&<div className="popover search-results">{results.length?results.map((row,i)=><Link key={i} to={row.path} onClick={()=>setQuery('')}>{uz(row.label)}</Link>):<p>Natija topilmadi.</p>}</div>}</div>
