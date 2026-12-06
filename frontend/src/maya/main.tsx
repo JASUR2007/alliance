@@ -355,20 +355,30 @@ function EquipmentPage({fleet,mutate}:{fleet:Equipment[];mutate:Mutation}) {
   </>;
 }
 function EquipmentDetail({data,mutate}:{data:Data;mutate:Mutation}) {
-  const {id}=useParams();
+  const id=useParams().id?.toUpperCase();
   const location=useLocation();
   const navigate=useNavigate();
   const tab=new URLSearchParams(location.search).get('tab')||'Overview';
   const [detail,setDetail]=useState<Detail>();
+  const [loadError,setLoadError]=useState('');
+  const [retry,setRetry]=useState(0);
   const [error,setError]=useState('');
   const [form,setForm]=useState('');
   const [sensor,setSensor]=useState<Sensor>('vibration');
   const [range,setRange]=useState(30);
   const [busy,setBusy]=useState(false);
   const path='/equipment/'+id;
-  useEffect(()=>{let current=true; api<Detail>(path).then(result=>{if(current){setDetail(result);setError('');}}).catch(failure=>{if(current)setError(toMessage(failure));});return()=>{current=false;};},[path,data]);
-  const row=data.fleet.find(item=>item.id===id);
-  if (!detail||detail.equipment.id!==id||!row) return <div role="status">{error||'Loading equipment…'}</div>;
+  useEffect(()=>{
+    let current=true;
+    setLoadError('');
+    api<Detail>(path).then(result=>{if(current)setDetail(result);})
+      .catch(failure=>{if(current)setLoadError(toMessage(failure));});
+    return()=>{current=false;};
+  },[path,data,retry]);
+  if (!detail||detail.equipment.id!==id) return loadError
+    ? <div className="error" role="alert">{uz(loadError)} <button onClick={()=>setRetry(count=>count+1)}>Qayta urinish</button></div>
+    : <div className="skeleton" role="status">Uskuna yuklanmoqda…</div>;
+  const row=data.fleet.find(item=>item.id===id)??{...detail.equipment,status:'Holat aniqlanmagan'};
   const latest=detail.readings.at(-1);
   const alert=data.alerts.find(item=>item.equipment===id);
   return <>
