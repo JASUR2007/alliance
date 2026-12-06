@@ -1,24 +1,35 @@
-# Alliance
+# MAYA — Sun’iy intellekt asosida uskunalarni kuzatish
 
-Alliance is a project administration dashboard. Use it to create projects, update their status, and track the totals by status.
+MAYA — NKMK ideatoni uchun sanoat uskunalariga profilaktik xizmat ko‘rsatish va ehtiyot qismlarga talabni prognozlash namoyishi. Interfeys o‘zbek tilida, lotin yozuvida. Namoyishda NKMKning haqiqiy ishlab chiqarish ma’lumotlari ishlatilmaydi.
 
-- `frontend/` contains the dashboard and Nginx configuration. Nginx serves the UI and proxies API requests to the backend.
-- `backend/` contains the Node.js API. It stores projects in SQLite on the `alliance-data` Docker volume.
+## Ish jarayoni
 
-## Run with Docker Compose
+**PUMP-104** nasosida tebranish ortganda MAYA o‘lchovlarni tarixiy me’yor bilan solishtiradi. Muhandis tashxisni tasdiqlaydi. Tizim BRG-A podshipnigi qoldig‘ini tekshiradi, omborlararo ko‘chirishni xarid bilan solishtiradi va ta’mirlashni rejalashtiradi. Ta’mir yakunlangach, qism sarfi yoziladi va taxminiy iqtisodiy samara hisoblanadi.
 
-1. Run `docker compose up --build -d`.
-2. Open [Alliance Admin](http://localhost:8080/admin).
+- **Uskunalar** — telemetriya, statistik og‘ishlar, o‘xshash uskunalar va ta’mir tarixi.
+- **Ta’mirlash jarayoni** — Kanban, holatlar jadvali, muhandis tasdig‘i, zaxirani band qilish va sarflash.
+- **Zaxiralar va xaridlar** — qoldiqlar, tanqislik, talab prognozi va kutilayotgan yetkazmalar.
+- **Hisobotlar** — to‘xtash vaqti va taxminiy ROI. Statistik og‘ish bali nosozlik ehtimolini anglatmaydi.
+- **MAYA yordamchisi** — ixtiyoriy OpenRouter integratsiyasi. Faqat sun’iy ma’lumotlardan foydalaning.
 
-The dashboard opens directly and Compose publishes it on loopback. Set `ALLIANCE_PORT` in `.env` to change the host port.
+To‘liq namoyish bazasida 150 ta uskuna, 750 ta tarkibiy qism, 350 ta ehtiyot qism, 600 ta tarixiy ta’mir va taxminan ikki yillik kunlik telemetriya bor.
 
-## API
+## Mahalliy ishga tushirish
 
-- `GET /api/health` reports service availability.
-- `GET /api/projects` lists projects.
-- `POST /api/projects` creates a project from `name` and `status`.
-- `PATCH /api/projects/:id` updates a project's `status`.
+```sh
+docker compose up --build -d
+```
 
-Send JSON for project creation and updates. The accepted statuses are `Planned`, `Active`, and `Completed`.
+[Mahalliy MAYA](http://localhost:8080/) saytini ochib **Namoyishni boshlash** tugmasini bosing. Docker Compose frontend, Node.js API va PostgreSQL 16 xizmatlarini alohida ishga tushiradi. PostgreSQL birinchi ishga tushishda sun’iy ma’lumotlar bilan to‘ldiriladi. Ilgari yaratilgan SQLite fayli joyida qoladi va avtomatik ko‘chirilmaydi.
 
-The [Durxen dashboard](https://github.com/Mahima0824/durxen) served as a feature reference for this implementation.
+`npm run setup` paketlarni o‘rnatadi. `npm run dev` frontend va API'ni birga ishga tushiradi. PostgreSQL ulanishi uchun `.env` faylida `DATABASE_URL` ko‘rsatiladi. OpenRouter uchun serverda `OPENROUTER_API_KEY` sozlanadi.
+
+```sh
+npm test
+npm run typecheck
+npm run build
+```
+
+## Render
+
+`render.yaml` mustaqil statik frontend, Node.js web service va boshqariladigan PostgreSQL bazasini belgilaydi. Render loyihasi uchun `VITE_API_URL` frontendda, `FRONTEND_ORIGIN` API'da va `DATABASE_URL` serverda qo‘llanadi. Ommaviy namoyish resursida faqat sun’iy ma’lumotlarni saqlang.

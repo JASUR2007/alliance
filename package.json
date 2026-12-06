@@ -1,0 +1,11 @@
+{
+  "name": "maya-industrial-intelligence",
+  "private": true,
+  "scripts": {
+    "setup": "npm --prefix backend ci && npm --prefix frontend ci",
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test backend/maya.test.mjs",
+    "typecheck": "npm --prefix frontend run typecheck",
+    "build": "npm run typecheck && npm --prefix frontend run build"
+  }
+}
