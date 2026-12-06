@@ -1,4 +1,5 @@
 import translations from './ru.json';
+import {displayDate} from './dates';
 const russian:Record<string,string>=translations;
 export const currentLanguage=()=>localStorage.getItem('maya-language')||'uz';
 export function translate(value:string):string{
@@ -13,8 +14,8 @@ export function localizePage(root:HTMLElement){
   const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   while(walk.nextNode()){
     const node=walk.currentNode as Text;
-    if(node.parentElement?.closest('.chat-answer,script,style,textarea'))continue;
-    const text=node.data.trim(),translated=translate(text);
+    if(node.parentElement?.closest('script,style,textarea'))continue;
+    const text=node.data.trim(),translated=displayDate(node.parentElement?.closest('.chat-answer')?text:translate(text));
     if(text&&translated!==text)node.data=node.data.replace(text,translated);
   }
   root.querySelectorAll<HTMLElement>('[placeholder],[title],[aria-label]').forEach(node=>{

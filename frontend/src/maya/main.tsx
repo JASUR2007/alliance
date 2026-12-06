@@ -7,6 +7,7 @@ import 'remixicon/fonts/remixicon.css';
 import './maya.css';
 import { uz } from './uz';
 import { currentLanguage, localizePage } from './language';
+import { displayDate, inputDate } from './dates';
 
 const sensors = { vibration:'mm/s', temperature:'°C', pressure:'bar', load:'%', rpm:'RPM', current:'A' };
 type Sensor = keyof typeof sensors;
@@ -144,7 +145,7 @@ function Badge({value}:{value:string}) {
   const tone=['critical','shortage'].includes(status)?'red':['warning','learning baseline','recommended','pending review'].includes(status)?'amber':['healthy','completed','confirmed','available'].includes(status)?'green':'blue';
   return <span className={'badge '+tone}>{uz(value)}</span>;
 }
-const tashkentTime=new Intl.DateTimeFormat('uz-Latn-UZ',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tashkent'});
+const tashkentTime=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Tashkent'});
 function eventTime(value:string) {
   const timestamp=new Date(value.includes('T')?value:value.replace(' ','T')+'Z');
   return Number.isNaN(timestamp.getTime())?'—':tashkentTime.format(timestamp);
@@ -171,7 +172,7 @@ function Trend({readings,sensor,threshold,baseline,peers}:{readings:Reading[];se
   return <div className="chart"><ResponsiveContainer width="100%" height="100%">
     <AreaChart data={readings} margin={{top:12,right:16,bottom:4,left:2}}>
       <CartesianGrid stroke="var(--line)" vertical={false} strokeDasharray="4 4"/>
-      <XAxis dataKey="date" tickFormatter={date=>date.slice(5)} minTickGap={24} tickLine={false} axisLine={false} tick={{fontSize:11,fill:'var(--muted)'}}/>
+      <XAxis dataKey="date" tickFormatter={date=>displayDate(date)} minTickGap={24} tickLine={false} axisLine={false} tick={{fontSize:11,fill:'var(--muted)'}}/>
       <YAxis domain={['auto','auto']} width={37} tickLine={false} axisLine={false} tick={{fontSize:11,fill:'var(--muted)'}}/>
       <Tooltip formatter={value=>value+' '+sensors[sensor]} contentStyle={{background:'var(--surface)',borderColor:'var(--line)',color:'var(--text)'}}/>
       {threshold!==undefined&&<ReferenceLine y={threshold} stroke="#f4a426" strokeDasharray="5 4" ifOverflow="extendDomain"/>}
@@ -233,7 +234,12 @@ function Overview({data,fleet,demo}:{data:Data;fleet:Equipment[];demo:ReactNode}
   ];
   const [period,setPeriod]=useState(14);
   const [sensor,setSensor]=useState<Sensor>('vibration');
-  const spotlight=fleet.filter(row=>row.status!=='Healthy').sort((a,b)=>Number(b.status==='Critical')-Number(a.status==='Critical'));
+  const [watched,setWatched]=useState('PUMP-104');
+  const [watchedReadings,setWatchedReadings]=useState<Reading[]>([]);
+  useEffect(()=>{let active=true;setWatchedReadings([]);if(watched!=='PUMP-104')api<Detail>('/equipment/'+watched).then(detail=>{if(active)setWatchedReadings(detail.readings);}).catch(()=>{});return()=>{active=false;};},[watched]);
+  const priority=[...fleet].sort((a,b)=>Number(b.status==='Critical')-Number(a.status==='Critical'));
+  const types=[...new Set(priority.map(row=>row.type))];
+  const spotlight=types.map(type=>priority.find(row=>row.type===type)!).slice(0,5);
   const bearing=data.inventory.find(row=>row.id==='BRG-A');
   return <>
     <div className="kpis">{cards.map(([label,value,glyph,path,tone])=><Link className="kpi" to={String(path)} key={label}>
@@ -241,8 +247,8 @@ function Overview({data,fleet,demo}:{data:Data;fleet:Equipment[];demo:ReactNode}
     </Link>)}</div>
     {demo}
     <div className="columns">
-      <Panel title="Uskuna holatini kuzatish" sub={'PUMP-104 · '+sensors[sensor]+' · Yashil: me’yor · Kulrang: o‘xshash uskunalar o‘rtachasi · Sariq: chegara'} extra={<div className="actions"><select aria-label="Kuzatuv sensori" value={sensor} onChange={e=>setSensor(e.target.value as Sensor)}>{(['vibration','temperature','pressure','load'] as Sensor[]).map(key=><option key={key} value={key}>{uz(key)}</option>)}</select><select aria-label="Grafik davri" value={period} onChange={e=>setPeriod(Number(e.target.value))}><option value={7}>7 kun</option><option value={14}>14 kun</option><option value={30}>30 kun</option></select></div>}>
-        <Trend readings={data.telemetry.slice(-period)} sensor={sensor} threshold={data.thresholds[sensor]} baseline={data.baseline[sensor]} peers={data.peers[sensor]}/>
+      <Panel title="Uskuna holatini kuzatish" sub={watched+' · '+sensors[sensor]+' · Yashil: me’yor · Kulrang: o‘xshash uskunalar o‘rtachasi · Sariq: chegara'} extra={<div className="actions"><select aria-label="Uskuna" value={watched} onChange={e=>setWatched(e.target.value)}>{fleet.map(asset=><option key={asset.id} value={asset.id}>{asset.id} · {uz(asset.type)}</option>)}</select><select aria-label="Kuzatuv sensori" value={sensor} onChange={e=>setSensor(e.target.value as Sensor)}>{(['vibration','temperature','pressure','load'] as Sensor[]).map(key=><option key={key} value={key}>{uz(key)}</option>)}</select><select aria-label="Grafik davri" value={period} onChange={e=>setPeriod(Number(e.target.value))}><option value={7}>7 kun</option><option value={14}>14 kun</option><option value={30}>30 kun</option></select></div>}>
+        <Trend readings={(watched==='PUMP-104'?data.telemetry:watchedReadings).slice(-period)} sensor={sensor} threshold={fleet.find(asset=>asset.id===watched)?.type==='Pump'?data.thresholds[sensor]:undefined} baseline={watched==='PUMP-104'?data.baseline[sensor]:undefined} peers={watched==='PUMP-104'?data.peers[sensor]:undefined}/>
       </Panel>
       <Panel title="Uskunalar holati" sub="Tanlangan uskunalar bo‘yicha holatlar taqsimoti">
         <div className="donut"><ResponsiveContainer><PieChart><Pie data={distribution} dataKey="value" innerRadius="62%" outerRadius="94%" stroke="none" isAnimationActive={false}>{distribution.map(row=><Cell key={row.name} fill={row.color}/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer><div className="donut-total"><strong>{fleet.length}</strong><small>Uskunalar</small></div></div>
@@ -269,7 +275,7 @@ function Overview({data,fleet,demo}:{data:Data;fleet:Equipment[];demo:ReactNode}
       <Panel title="Ustuvor ta’mirlash holatlari" extra={<Link to="/pipeline">Ta’mirlash jarayonini ochish →</Link>}><Table head={['Case','Equipment','Stage','Due']} rows={[...cases].sort((a,b)=>Number(b.severity==='Critical')-Number(a.severity==='Critical')).slice(0,5).map(row=>[<Link to={'/pipeline?case='+row.id}>{row.id}</Link>,row.equipment,data.stages[row.stage],row.due])}/></Panel>
     </div>
     <div className="columns">
-      <Panel title={spotlight.length?'Equipment requiring attention':'Equipment watchlist'} extra={<Link to="/equipment">Uskunalarni ko‘rish →</Link>}><FleetTable rows={(spotlight.length?spotlight:fleet.filter(row=>row.type==='Pump')).slice(0,5)}/></Panel>
+      <Panel title="Equipment watchlist" sub="Har xil turdagi uskunalar · har bir turda avval kritik holatlar" extra={<Link to="/equipment">Uskunalarni ko‘rish →</Link>}><FleetTable rows={spotlight}/></Panel>
       <Panel title="So‘nggi faoliyat" sub="Saqlangan tizim hodisalari"><Activity data={data}/></Panel>
     </div>
   </>;
@@ -285,12 +291,12 @@ function ObjectForm({fields,initial={},onSubmit,button='Save'}:{fields:[string,s
     event.preventDefault();
     const form=event.currentTarget;
     const values=new FormData(form);
-    const body=Object.fromEntries(fields.map(([key,,type])=>[key,type==='number'?Number(values.get(key)):String(values.get(key))]));
+    const body=Object.fromEntries(fields.map(([key,,type])=>[key,type==='number'?Number(values.get(key)):type==='date'?inputDate(String(values.get(key))):String(values.get(key))]));
     setBusy(true);setError('');
     try { await onSubmit(body); } catch (failure) {setError(toMessage(failure));} finally {setBusy(false);}
   }
   return <form className="form" onSubmit={submit}>
-    {fields.map(([key,label,type])=><label key={key}>{uz(label)}<input name={key} type={type||'text'} required defaultValue={initial[key]} min={type==='number'?0:undefined} step={type==='number'&&key in sensors?'any':undefined}/></label>)}
+    {fields.map(([key,label,type])=><label key={key}>{uz(label)}<input name={key} type={type==='date'?'text':type||'text'} placeholder={type==='date'?'dd/mm/yyyy':undefined} pattern={type==='date'?'[0-9]{2}/[0-9]{2}/[0-9]{4}':undefined} inputMode={type==='date'?'numeric':undefined} required defaultValue={type==='date'?displayDate(String(initial[key]??'')):initial[key]} min={type==='number'?0:undefined} step={type==='number'&&key in sensors?'any':undefined}/></label>)}
     <button className="primary" disabled={busy}>{uz(button)}</button>
     {error&&<p className="error" role="alert">{uz(error)}</p>}
   </form>;
@@ -315,7 +321,7 @@ function Pipeline({data,mutate,openDemo,site}:{data:Data;mutate:Mutation;openDem
     if (selected) api<typeof events>('/pipeline/'+selected.id).then(rows=>{if(current)setEvents(rows);}).catch(failure=>{if(current)setError(toMessage(failure));});
     return()=>{current=false;};
   },[selected?.id,selected?.stage]);
-  const matching=data.pipeline.filter(row=>(!severity||severity===row.severity)&&(!team||team===row.team)&&(!type||assets.get(row.equipment)?.type===type)&&(!site||assets.get(row.equipment)?.site===site)&&(!due||row.due<=due));
+  const matching=data.pipeline.filter(row=>(!severity||severity===row.severity)&&(!team||team===row.team)&&(!type||assets.get(row.equipment)?.type===type)&&(!site||assets.get(row.equipment)?.site===site)&&(!/^\d{2}\/\d{2}\/\d{4}$/.test(due)||row.due<=inputDate(due)));
   const part=data.inventory.find(row=>row.id===selected?.part);
   const go=(id:string)=>{setError('');setEvents([]);navigate('/pipeline?case='+id);};
   async function advance(extra:Record<string,string|number>={}) {
@@ -330,7 +336,7 @@ function Pipeline({data,mutate,openDemo,site}:{data:Data;mutate:Mutation;openDem
       <div className="toolbar"><select aria-label="Jiddiylik" value={severity} onChange={e=>setSeverity(e.target.value)}><option value="">Barcha darajalar</option>{['Critical','High','Medium'].map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select>
       <select aria-label="Mas’ul brigada" value={team} onChange={e=>setTeam(e.target.value)}><option value="">Barcha brigadalar</option>{[...new Set(data.pipeline.map(row=>row.team))].map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select>
       <select aria-label="Uskuna turi" value={type} onChange={e=>setType(e.target.value)}><option value="">Barcha uskuna turlari</option>{[...new Set(data.fleet.map(row=>row.type))].sort().map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select>
-      <label>Shu sanagacha <input type="date" value={due} onChange={e=>setDue(e.target.value)}/></label></div>
+      <label>Shu sanagacha <input type="text" placeholder="dd/mm/yyyy" inputMode="numeric" value={due} onChange={e=>setDue(e.target.value)}/></label></div>
       {mode==='Table'?<Table head={['Case','Equipment','Issue','Severity','Part','Team','Due','Stage']} rows={matching.map(row=>[<button onClick={()=>go(row.id)}>{row.id}</button>,row.equipment,row.issue,<Badge value={row.severity}/>,row.part??'—',row.team,row.due,data.stages[row.stage]])}/>:<div className="kanban">{data.stages.map((stage,index)=><section key={stage}><h3>{uz(stage)} <small>{matching.filter(row=>row.stage===index).length}</small></h3>
         {matching.filter(row=>row.stage===index).map(row=><button className="case-card" key={row.id} onClick={()=>go(row.id)}><span><b>{row.equipment}</b><Badge value={row.severity}/></span><strong>{uz(row.issue)}</strong><small>{row.id} · {row.part??'Mos ehtiyot qism yo‘q'} · {row.due}</small></button>)}</section>)}</div>}
     </Panel>
@@ -469,7 +475,7 @@ function Inventory({data,mutate}:{data:Data;mutate:Mutation}) {
     {editing&&<Panel title={'Edit '+editing.id} extra={<button onClick={()=>setEditing(undefined)}>Shaklni yopish</button>}><ObjectForm key={editing.id} fields={partFields.slice(1)} initial={{name:editing.name,warehouse:editing.warehouse,physical:editing.physical,safety:editing.safety,price:editing.price}} onSubmit={async body=>{await mutate('/parts/'+editing.id,body,'PATCH');setEditing(undefined);}}/></Panel>}
     {bearing&&forecast&&<div className="columns">
       <Panel title="30-day demand scenarios · BRG-A" sub="90-day historical mean with low/base/high assumptions"><GroupBars data={[{part:bearing.id,Low:bearing.forecast.low,Base:bearing.forecast.base,High:bearing.forecast.high}]} fields={['Low','Base','High']} label="part"/></Panel>
-      <Panel title="BRG-A tarixiy sarfi" sub="Qayd etilgan sun’iy zaxira sarfi"><GroupBars data={bearing.history.map(row=>({date:row.date.slice(5),Units:row.quantity}))} fields={['Units']} label="date"/></Panel>
+      <Panel title="BRG-A tarixiy sarfi" sub="Qayd etilgan sun’iy zaxira sarfi"><GroupBars data={bearing.history.map(row=>({date:displayDate(row.date),Units:row.quantity}))} fields={['Units']} label="date"/></Panel>
     </div>}
     <Panel title={tab==='Stock Balance'?'Inventory by warehouse':tab} sub={tab==='Dead Stock'?'Review candidates with no recorded consumption or committed demand. Verify criticality before disposition.':'Available = physical − reserved − blocked'} extra={<button className="primary" onClick={()=>setAdding(!adding)}>{icon(adding?'close-line':'add-line')}{adding?'Shaklni yopish':'Ehtiyot qism qo‘shish'}</button>}>
       <div className="toolbar"><input aria-label="Zaxiradan qidirish" placeholder="Ehtiyot qism yoki omborni qidirish" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><button onClick={()=>exportCSV('maya-inventory',['part','warehouse','available','demand','shortage'],scoped.map(row=>[row.id,row.warehouse,row.available,row.demand,row.shortage]))}>CSV yuklab olish</button></div>

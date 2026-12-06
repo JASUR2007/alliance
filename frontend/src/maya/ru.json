@@ -258,7 +258,7 @@
   "Case": "Дело",
   "Stage": "Этап",
   "Bosqich": "Этап",
-  "Due": "Срок погашения",
+  "Due": "Срок",
   "Muddat": "Срок",
   "Equipment requiring attention": "Оборудование, требующее внимания",
   "E’tibor talab qiladigan uskunalar": "Оборудование, требующее внимания",
@@ -280,7 +280,7 @@
   "All equipment types": "Все типы оборудования",
   "Barcha uskuna turlari": "Все виды оборудования",
   "Due by": "К оплате",
-  "Shu sanagacha": "До этой даты",
+  "Shu sanagacha": "До даты",
   "Issue": "Проблема",
   "Muammo": "Проблема",
   "Part": "Часть",
@@ -540,7 +540,7 @@
   "Variant": "Вариант",
   "Quantity available": "Доступное количество",
   "Erkin miqdor": "Свободное количество",
-  "Arrival": "Прибытие",
+  "Arrival": "Дата поступления",
   "Yetib kelish sanasi": "Дата прибытия",
   "Estimated cost": "Ориентировочная стоимость",
   "Taxminiy xarajat": "Ориентировочная стоимость",
@@ -1689,5 +1689,9 @@
   "root": "корень",
   "Sun’iy intellekt yordamchisi": "Помощник MAYA",
   "Barcha turlar": "Все типы",
-  "Avval nasoslar": "Сначала насосы"
+  "Avval nasoslar": "Сначала насосы",
+  "Muhandis tekshiruviga yuborish": "Отправить на проверку инженеру",
+  "Holat muhandis tekshiruvi bosqichiga o‘tadi va o‘zgarish tarixga yoziladi. Bu amal ta’mirni tasdiqlamaydi va ehtiyot qismni band qilmaydi.": "Заявка перейдёт на этап проверки инженером. Изменение сохранится в истории. Отправка на проверку не подтверждает ремонт и не резервирует запчасти.",
+  "Har xil turdagi uskunalar · har bir turda avval kritik holatlar": "Разные типы оборудования · внутри каждого типа сначала критические состояния",
+  "Toshkent": "Ташкент"
 }
