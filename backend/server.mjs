@@ -2,18 +2,21 @@ import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createMaya } from './maya.mjs';
+import { postgres } from './postgres.mjs';
 
 const dataDir = process.env.DATA_DIR || 'data';
 mkdirSync(dataDir, { recursive: true });
-const db = new DatabaseSync(join(dataDir, 'alliance.sqlite'));
-db.exec(`
+const db = process.env.DATABASE_URL ? postgres(process.env.DATABASE_URL) : new DatabaseSync(join(dataDir, 'alliance.sqlite'));
+const maya = await createMaya(db);
+(await db.exec(`
   CREATE TABLE IF NOT EXISTS projects (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('Planned', 'Active', 'Completed')),
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )
-`);
+`));
 const insert = db.prepare('INSERT INTO projects (name, status) VALUES (?, ?) RETURNING *');
 const list = db.prepare('SELECT * FROM projects ORDER BY id DESC');
 const update = db.prepare('UPDATE projects SET status = ? WHERE id = ? RETURNING *');
@@ -25,13 +28,14 @@ function send(response, status, body) {
 }
 
 async function readBody(request) {
+  const limit = 16384;
   let length = 0;
   const chunks = [];
   for await (const chunk of request) {
     length += chunk.length;
-    if (length <= 4096) chunks.push(chunk);
+    if (length <= limit) chunks.push(chunk);
   }
-  if (length > 4096) return null;
+  if (length > limit) throw Object.assign(new Error('Request is too large.'), { status: 413 });
   try {
     return JSON.parse(Buffer.concat(chunks).toString());
   } catch {
@@ -42,20 +46,34 @@ async function readBody(request) {
 createServer(async (request, response) => {
   try {
     const { method, url } = request;
+    if (request.headers.origin && request.headers.origin === process.env.FRONTEND_ORIGIN) {
+      response.setHeader('Access-Control-Allow-Origin', process.env.FRONTEND_ORIGIN);
+      response.setHeader('Vary', 'Origin');
+      response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    }
+    if (method === 'OPTIONS' && url.startsWith('/api/')) {
+      response.writeHead(204);
+      return response.end();
+    }
     if (method === 'GET' && url === '/api/health') return send(response, 200, { status: 'ok' });
     if ((method === 'POST' || method === 'PATCH') &&
         request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
       return send(response, 415, { error: 'Send a JSON request body.' });
     }
+    if (url.startsWith('/api/maya/')) {
+      const body = method === 'POST' || method === 'PATCH' ? await readBody(request) : undefined;
+      return send(response, 200, await maya(method, url.slice('/api/maya'.length), body));
+    }
     if (url === '/api/projects') {
-      if (method === 'GET') return send(response, 200, list.all());
+      if (method === 'GET') return send(response, 200, (await list.all()));
       if (method === 'POST') {
         const body = await readBody(request);
         const name = typeof body?.name === 'string' ? body.name.trim() : '';
         if (!name || name.length > 120 || !statuses.has(body?.status)) {
           return send(response, 400, { error: 'Use a project name of 1–120 characters and a valid status.' });
         }
-        return send(response, 201, insert.get(name, body.status));
+        return send(response, 201, (await insert.get(name, body.status)));
       }
     }
     const match = /^\/api\/projects\/(\d+)$/.exec(url);
@@ -65,11 +83,12 @@ createServer(async (request, response) => {
       if (!Number.isSafeInteger(id) || !statuses.has(body?.status)) {
         return send(response, 400, { error: 'Use a valid project ID and status.' });
       }
-      const project = update.get(body.status, id);
+      const project = (await update.get(body.status, id));
       return project ? send(response, 200, project) : send(response, 404, { error: 'Project not found.' });
     }
     return send(response, 404, { error: 'Route not found.' });
   } catch (error) {
+    if (error.status) return send(response, error.status, { error: error.message });
     console.error(error);
     if (!response.headersSent) send(response, 500, { error: 'The request could not be completed.' });
   }
