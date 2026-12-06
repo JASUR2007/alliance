@@ -462,15 +462,37 @@ function RecordFeed({path}:{path:'/history'|'/procurement'}) {
     <div className="toolbar"><button disabled={!page} onClick={()=>setPage(page-1)}>Oldingi sahifa</button><span>{rows.length} yozuv</span><button disabled={(page+1)*20>=rows.length} onClick={()=>setPage(page+1)}>Keyingi sahifa</button></div>
   </Panel>;
 }
-function Maintenance({data}:{data:Data}) {
+type MaintenanceOrder = Data['work'][number] & {id:string;part:string|null};
+type MaintenanceRecords = {
+  orders:MaintenanceOrder[];
+  schedule:MaintenanceOrder[];
+  consumption:{id:string;equipment:string;part:string;date:string;quantity:number}[];
+};
+function Maintenance({revision}:{revision:number}) {
+  const [records,setRecords]=useState<MaintenanceRecords>();
+  const [error,setError]=useState('');
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    api<MaintenanceRecords>('/maintenance').then(result=>{
+      if (active) {setRecords(result);setError('');}
+    }).catch(failure=>{if(active)setError(toMessage(failure));});
+    return()=>{active=false;};
+  },[revision,retry]);
+  if (error) return <Panel title="Texnik xizmat"><div className="error" role="alert">{uz(error)} <button onClick={()=>setRetry(count=>count+1)}>Qayta urinish</button></div></Panel>;
+  if (!records) return <Panel title="Texnik xizmat"><p className="empty" role="status">Yozuvlar yuklanmoqda…</p></Panel>;
   return <>
-    <Panel title="Ish topshiriqlari" sub="Namoyishda ishlab chiqarish to‘xtashi tasdiqlanishi kerak" extra={<button onClick={()=>window.print()}>Hisobotni chop etish</button>}>
-      <Table head={['Equipment','Team','Shutdown date','Status','Downtime','Cost','Confirmed cause']} rows={data.work.map(row=>[
-        <Link to={'/equipment/'+row.equipment}>{row.equipment}</Link>,row.team,row.date,<Badge value={row.status}/>,row.duration===null?'—':row.duration+' soat',row.cost===null?'—':money(row.cost),row.cause??'—'
+    <Panel title="Ish topshiriqlari" sub="Sun’iy ma’lumotlar · rejali va bajarilayotgan ishlar" extra={<button onClick={()=>window.print()}>Hisobotni chop etish</button>}>
+      <Table head={['Case','Equipment','Team','Required part','Shutdown date','Status','Downtime','Cost','Confirmed cause']} rows={records.orders.map(row=>[
+        <Link to={'/pipeline?case='+row.id}>{row.id}</Link>,<Link to={'/equipment/'+row.equipment}>{row.equipment}</Link>,row.team,row.part??'—',row.date,<Badge value={row.status}/>,row.duration===null?'—':row.duration+' soat',row.cost===null?'—':money(row.cost),row.cause??'—'
       ])}/>
     </Panel>
-    <Panel title="Sarflangan qismlar"><Table head={['Part','Quantity']} rows={data.consumption.map(row=>[row.part,row.quantity])}/></Panel>
-    <Panel title="Ta’mirlash jadvali"><Table head={['Date','Equipment','Assigned team','Stage']} rows={data.pipeline.filter(item=>item.stage===4||item.stage===5).sort((a,b)=>a.due.localeCompare(b.due)).map(item=>[item.due,<Link to={'/pipeline?case='+item.id}>{item.equipment}</Link>,item.team,data.stages[item.stage]])}/></Panel>
+    <Panel title="Sarflangan qismlar" sub="So‘nggi yakunlangan ta’mirlarda ishlatilgan ehtiyot qismlar">
+      <Table head={['Date','Work order','Equipment','Part','Quantity']} rows={records.consumption.map(row=>[row.date,row.id,<Link to={'/equipment/'+row.equipment+'?tab=History'}>{row.equipment}</Link>,row.part,row.quantity])}/>
+    </Panel>
+    <Panel title="Ta’mirlash jadvali">
+      <Table head={['Date','Equipment','Assigned team','Required part','Stage']} rows={records.schedule.map(item=>[item.date,<Link to={'/pipeline?case='+item.id}>{item.equipment}</Link>,item.team,item.part??'—',<Badge value={item.status}/>])}/>
+    </Panel>
     <RecordFeed path="/history"/>
   </>;
 }
@@ -672,7 +694,7 @@ function App() {
         <Route path="/equipment/:id" element={<EquipmentDetail key={location.pathname} data={data} mutate={mutate}/>}/>
         <Route path="/pipeline" element={<Pipeline data={data} mutate={mutate} openDemo={()=>{setRunning(true);navigate('/');}} site={site}/>}/>
         <Route path="/predictions" element={<Navigate to="/pipeline" replace/>}/>
-        <Route path="/maintenance" element={<Maintenance data={data}/>}/>
+        <Route path="/maintenance" element={<Maintenance revision={data.demo.revision}/>}/>
         <Route path="/inventory" element={<Inventory data={data} mutate={mutate}/>}/>
         <Route path="/spare-parts" element={<Navigate to="/inventory" replace/>}/>
         <Route path="/procurement" element={<Procurement data={data}/>}/>

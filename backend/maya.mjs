@@ -124,6 +124,61 @@ export async function createMaya(db) {
   const stock=stmt('UPDATE maya_part SET physical=physical+?,reserved=reserved+? WHERE id=?');
   const getCase=stmt('SELECT * FROM maya_case WHERE id=?');
   const caseEvent=stmt('INSERT INTO maya_case_event(case_id,stage,note) VALUES(?,?,?)');
+  await db.exec([
+    'CREATE TABLE IF NOT EXISTS maya_repair_usage (repair TEXT PRIMARY KEY REFERENCES maya_repair(id),quantity INTEGER NOT NULL CHECK (quantity>0))',
+    'CREATE TABLE IF NOT EXISTS maya_assistant_quota (bucket TEXT PRIMARY KEY,requests INTEGER NOT NULL)'
+  ].join(';'));
+  const repairUsage=stmt('INSERT INTO maya_repair_usage VALUES(?,?)');
+  await transaction(async()=>{
+    if (await stmt("SELECT 1 FROM maya_seed_tasks WHERE task='maintenance-records'").get()) return;
+    await db.exec("INSERT INTO maya_repair_usage SELECT id,1 FROM maya_repair WHERE part IS NOT NULL ON CONFLICT DO NOTHING");
+    const candidates=await stmt('SELECT * FROM maya_case WHERE stage IN (1,2) AND held=0 AND part IS NOT NULL ORDER BY id').all();
+    let scheduled=0;
+    for (const item of candidates) {
+      if (scheduled===4) break;
+      const conflict=await stmt('SELECT 1 FROM maya_case WHERE team=? AND due=? AND stage IN (4,5)').get(item.team,item.due);
+      if (conflict || available(await getPart.get(item.part))<1) continue;
+      const stage=scheduled===0?5:4;
+      await stock.run(0,1,item.part);
+      await stmt('UPDATE maya_case SET stage=?,held=1 WHERE id=?').run(stage,item.id);
+      for (let next=item.stage+1;next<=stage;next++) await caseEvent.run(item.id,next,stages[next]);
+      scheduled++;
+    }
+    await stmt("INSERT INTO maya_seed_tasks VALUES('maintenance-records')").run();
+  });
+
+  async function maintenanceRecords() {
+    const schedule=await stmt('SELECT id,equipment,team,due AS date,part,stage FROM maya_case WHERE stage IN (4,5) ORDER BY due,id').all();
+    const scheduled=schedule.map(item=>({...item,status:stages[item.stage],duration:null,cost:null,cause:null}));
+    const demo=await stmt('SELECT * FROM maya_work').get();
+    const walkthrough=demo?{id:'CASE-001',...demo,part:'BRG-A'}:null;
+    const consumption=await stmt(`SELECT repair.id,repair.equipment,repair.part,repair.date,usage.quantity
+      FROM maya_repair_usage usage JOIN maya_repair repair ON repair.id=usage.repair
+      ORDER BY repair.date DESC,repair.id DESC LIMIT 8`).all();
+    if (walkthrough?.status==='Scheduled') scheduled.push(walkthrough);
+    if (walkthrough?.status==='Completed') {
+      const usage=await stmt("SELECT quantity FROM maya_usage WHERE part='BRG-A'").get();
+      if (usage) consumption.unshift({id:'CASE-001',equipment:walkthrough.equipment,part:walkthrough.part,date:walkthrough.date,quantity:usage.quantity});
+    }
+    scheduled.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+    return {orders:walkthrough?.status==='Completed'?[walkthrough,...scheduled]:scheduled,schedule:scheduled,consumption};
+  }
+
+  async function reserveAssistantRequest() {
+    const now=new Date().toISOString();
+    const day=now.slice(0,10);
+    const minute=now.slice(0,16);
+    await transaction(async()=>{
+      await stmt('DELETE FROM maya_assistant_quota WHERE bucket<>? AND bucket<>?').run(day,minute);
+      const usage=stmt('SELECT requests FROM maya_assistant_quota WHERE bucket=?');
+      if ((await usage.get(day))?.requests>=60 || (await usage.get(minute))?.requests>=6) {
+        fail(429,'Namoyish so‘rovlari chegarasiga yetildi. Keyinroq qayta urinib ko‘ring.');
+      }
+      const add=stmt('INSERT INTO maya_assistant_quota VALUES(?,1) ON CONFLICT(bucket) DO UPDATE SET requests=maya_assistant_quota.requests+1');
+      await add.run(day);
+      await add.run(minute);
+    });
+  }
   async function advanceCase(id,body) {
     (await transaction(async ()=>{
       const item=(await getCase.get(id));
@@ -148,6 +203,7 @@ export async function createMaya(db) {
         (await stock.run(-1,-1,item.part));
         (await stmt('UPDATE maya_case SET held=0 WHERE id=?').run(id));
         (await stmt('INSERT INTO maya_repair VALUES(?,?,?,?,?,?,?,?,?)').run('WO-'+id,item.equipment,component?.id??null,day(0),'Corrective',cause,hours,cost,item.part));
+        await repairUsage.run('WO-'+id,1);
       }
       (await stmt('UPDATE maya_case SET stage=? WHERE id=?').run(next,id));
       (await caseEvent.run(id,next,stages[next]));
@@ -250,6 +306,7 @@ export async function createMaya(db) {
   }
   return async (method,path,body) => {
     if (method==='GET' && path==='/dashboard') return dashboard();
+    if (method==='GET' && path==='/maintenance') return maintenanceRecords();
     if (method==='GET' && path==='/procurement') return (await stmt('SELECT p.*,s.name AS supplier_name,s.lead FROM maya_purchase p JOIN maya_supplier s ON s.id=p.supplier ORDER BY p.date DESC,p.id').all());
     if (method==='GET' && path==='/history') return (await stmt('SELECT r.*,c.name AS component_name FROM maya_repair r LEFT JOIN maya_component c ON c.id=r.component ORDER BY r.date DESC,r.id').all());
     const caseMatch=/^\/pipeline\/(CASE-[0-9]+)$/.exec(path);
@@ -345,6 +402,7 @@ export async function createMaya(db) {
       const history=seeded?(await stmt("SELECT date,data FROM maya_reading WHERE equipment=? AND scenario=2 ORDER BY date DESC LIMIT 6").all(requested)).map(row=>({date:row.date,...JSON.parse(row.data)})):[];
       const repairs=seeded?(await stmt("SELECT date,kind,hours,cost FROM maya_repair WHERE equipment=? AND id NOT LIKE 'WO-CASE-%' ORDER BY date DESC LIMIT 4").all(requested)):[];
       const context={equipment:seeded?requested:null,history,repairs,pumpDemo:requested==='PUMP-104'?{normal,limits,readings:demo.step>=1?degraded:[],step:demo.step}:null};
+      await reserveAssistantRequest();
       const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
         method:'POST',signal:AbortSignal.timeout(20000),
         headers:{Authorization:'Bearer '+process.env.OPENROUTER_API_KEY,'Content-Type':'application/json'},

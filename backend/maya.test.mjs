@@ -30,6 +30,10 @@ test('PUMP-104 scenario persists, requires confirmations and reverses inventory 
   assert.ok(data.fleet.length >= 30);
   assert.ok(data.inventory.length >= 50);
   assert.equal(data.telemetry.at(-1).vibration, 2.5);
+  const baselineMaintenance = await api('GET','/maintenance');
+  assert.ok(baselineMaintenance.orders.some(row=>row.status==='In Progress'));
+  assert.ok(baselineMaintenance.schedule.some(row=>row.status==='Scheduled'));
+  assert.ok(baselineMaintenance.consumption.every(row=>row.quantity>0&&row.part&&row.equipment));
   await step(1);
   assert.equal(data.telemetry.at(-1).vibration, 5.1);
   await step(2);
@@ -45,6 +49,7 @@ test('PUMP-104 scenario persists, requires confirmations and reverses inventory 
   await step(6, true);
   assert.equal(data.work[0].status, 'Completed');
   assert.equal(data.consumption[0].quantity, 1);
+  assert.equal((await api('GET','/maintenance')).consumption[0].id,'CASE-001');
   assert.equal(data.inventory.find(row => row.id === 'BRG-A-N').physical, 4);
   await assert.rejects(api('POST', '/demo', { step:6, revision:0 }), { status:409 });
   await step(7);
@@ -54,6 +59,7 @@ test('PUMP-104 scenario persists, requires confirmations and reverses inventory 
   assert.equal(data.inventory.find(row => row.id === 'BRG-A-N').physical, 5);
   assert.equal(data.telemetry.at(-1).vibration, 2.5);
   assert.deepEqual(data.work, []);
+  assert.deepEqual(await api('GET','/maintenance'),baselineMaintenance);
 });
 
 test('CSV imports roll back on invalid rows and new equipment starts with no forecast', async t => {
