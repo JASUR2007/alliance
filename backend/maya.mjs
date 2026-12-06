@@ -105,12 +105,12 @@ export async function createMaya(db) {
       for (const offset of [-76,-51,-18]) (await historicUse.run(id,day(offset),1+(index+Math.abs(offset))%3));
     }
   }));
-  const readings = async id => (await stmt(`SELECT date,data FROM maya_reading AS reading
+  const readings = async (id,limit=90) => (await stmt(`SELECT date,data FROM maya_reading AS reading
     WHERE equipment=? AND (scenario=1 OR NOT EXISTS (
       SELECT 1 FROM maya_reading AS simulated WHERE simulated.equipment=reading.equipment AND simulated.date=reading.date AND simulated.scenario=1
-    )) ORDER BY date,id`).all(id)).map(row=>({date:row.date,...JSON.parse(row.data)}));
+    )) ORDER BY date DESC,id DESC LIMIT ?`).all(id,limit)).reverse().map(row=>({date:row.date,...JSON.parse(row.data)}));
   const run = async (id, rows) => {
-    rows ??= await readings(id);
+    rows ??= await readings(id,33);
     const evidence=analyze(rows);
     if (evidence && (await getEquipment.get(id))?.type!=='Pump') for (const sample of Object.values(evidence)) sample.thresholdAlert=false;
     if (evidence) (await stmt('INSERT INTO maya_alert VALUES(?,?,0) ON CONFLICT(equipment) DO UPDATE SET evidence=excluded.evidence,reviewed=0').run(id,JSON.stringify(evidence)));
@@ -299,7 +299,7 @@ export async function createMaya(db) {
     const comparison=(await stmt("SELECT equipment,data FROM maya_reading JOIN maya_equipment ON maya_equipment.id=equipment WHERE type='Pump' AND model='CNP 150' AND equipment<>'PUMP-104' AND date=? AND scenario IN (0,2) AND synthetic=1 ORDER BY equipment LIMIT 5").all(day(0))).map(row=>JSON.parse(row.data));
     const peers=Object.fromEntries(keys.map(key=>[key,comparison.length?comparison.reduce((sum,row)=>sum+row[key],0)/comparison.length:null]));
     return { demo,fleet,inventory,alerts,pipeline,stages,counts,downtime,peers,baseline:normal,work:(await stmt('SELECT * FROM maya_work').all()),transfer:(await stmt('SELECT * FROM maya_transfer').all()),consumption:(await stmt('SELECT * FROM maya_usage').all()),
-      mapping:(await stmt('SELECT * FROM maya_mapping').get()),activity:(await stmt('SELECT * FROM maya_activity ORDER BY id DESC LIMIT 30').all()),telemetry:(await readings('PUMP-104')).slice(-30),sites,warehouses,thresholds:limits,date:day(0),
+      mapping:(await stmt('SELECT * FROM maya_mapping').get()),activity:(await stmt('SELECT * FROM maya_activity ORDER BY id DESC LIMIT 30').all()),telemetry:await readings('PUMP-104',30),sites,warehouses,thresholds:limits,date:day(0),
       roi:roi(initialROI),roiInputs:initialROI,provider:Boolean(process.env.OPENROUTER_API_KEY),
       similarCase:{equipment:'PUMP-102',date:'2026-10-18',finding:'Drive-end bearing wear',action:'Bearing replaced after inspection'},
       supply:{transferDays:3,orderDays:10,windowDays:4,transferCost:350000,purchaseCost:2800000} };
@@ -373,7 +373,7 @@ export async function createMaya(db) {
       if (!item) fail(404,'Equipment not found.');
       if (method==='GET' && !action) {
         const similar=(await stmt('SELECT * FROM maya_equipment WHERE type=? AND model=? AND id<>? ORDER BY abs(hours-?) LIMIT 5').all(item.type,item.model,id,item.hours));
-        return {equipment:item,readings:(await readings(id)),similar:await Promise.all(similar.map(async row=>({...row,latest:(await readings(row.id)).at(-1)??null}))),
+        return {equipment:item,readings:(await readings(id)),similar:await Promise.all(similar.map(async row=>({...row,latest:(await readings(row.id,1))[0]??null}))),
           components:(await stmt('SELECT * FROM maya_component WHERE equipment=? ORDER BY id').all(id)),
           history:(await stmt('SELECT r.*,c.name AS component_name FROM maya_repair r LEFT JOIN maya_component c ON c.id=r.component WHERE r.equipment=? ORDER BY r.date DESC').all(id))};
       }

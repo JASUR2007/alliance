@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { gzip } from 'node:zlib';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -23,8 +24,20 @@ const update = db.prepare('UPDATE projects SET status = ? WHERE id = ? RETURNING
 const statuses = new Set(['Planned', 'Active', 'Completed']);
 
 function send(response, status, body) {
-  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  response.end(JSON.stringify(body));
+  const payload=JSON.stringify(body);
+  const headers={ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+  if (Buffer.byteLength(payload)>1024) {
+    const vary=response.getHeader('Vary');
+    headers.Vary=vary?vary+', Accept-Encoding':'Accept-Encoding';
+    if (response.req.headers['accept-encoding']?.split(',').some(value=>/^gzip\s*(?:;\s*q\s*=\s*(?!0(?:\.0*)?$)[\d.]+)?$/i.test(value.trim()))) {
+      return gzip(payload,(error,compressed)=>{
+        response.writeHead(status,error?headers:{...headers,'Content-Encoding':'gzip'});
+        response.end(error?payload:compressed);
+      });
+    }
+  }
+  response.writeHead(status,headers);
+  response.end(payload);
 }
 
 async function readBody(request) {

@@ -142,8 +142,17 @@ function Badge({value}:{value:string}) {
   const tone=['critical','shortage'].includes(status)?'red':['warning','learning baseline','recommended','pending review'].includes(status)?'amber':['healthy','completed','confirmed','available'].includes(status)?'green':'blue';
   return <span className={'badge '+tone}>{uz(value)}</span>;
 }
-function Table({head,rows}:{head:string[];rows:ReactNode[][]}) {
-  return rows.length?<div className="table-wrap"><table><thead><tr>{head.map(name=><th key={name} scope="col">{uz(name)}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{typeof cell==='string'?uz(cell):cell}</td>)}</tr>)}</tbody></table></div>:<div className="empty">Ko‘rsatish uchun yozuvlar yo‘q.</div>;
+const tashkentTime=new Intl.DateTimeFormat('uz-Latn-UZ',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tashkent'});
+function eventTime(value:string) {
+  const timestamp=new Date(value.includes('T')?value:value.replace(' ','T')+'Z');
+  return Number.isNaN(timestamp.getTime())?'—':tashkentTime.format(timestamp);
+}
+function Table({head,rows,pageSize=25}:{head:string[];rows:ReactNode[][];pageSize?:number}) {
+  const [page,setPage]=useState(0);
+  const pages=Math.max(1,Math.ceil(rows.length/pageSize));
+  const current=Math.min(page,pages-1);
+  return rows.length?<><div className="table-wrap"><table><thead><tr>{head.map(name=><th key={name} scope="col">{uz(name)}</th>)}</tr></thead><tbody>{rows.slice(current*pageSize,(current+1)*pageSize).map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{typeof cell==='string'?uz(cell):cell}</td>)}</tr>)}</tbody></table></div>
+    {pages>1&&<div className="toolbar"><button disabled={!current} onClick={()=>setPage(current-1)}>Oldingi sahifa</button><span>{current+1} / {pages} · {rows.length} ta yozuv</span><button disabled={current+1>=pages} onClick={()=>setPage(current+1)}>Keyingi sahifa</button></div>}</>:<div className="empty">Ko‘rsatish uchun yozuvlar yo‘q.</div>;
 }
 function exportCSV(name:string, head:string[], rows:(string|number)[][]) {
   const escape=(value:string|number)=>{
@@ -178,7 +187,7 @@ function GroupBars({data,fields,label}:{data:object[];fields:string[];label:stri
   </BarChart></ResponsiveContainer></div>;
 }
 function FleetTable({rows}:{rows:Equipment[]}) {
-  return <Table head={['Equipment','Type / Model','Site / Line','Hours','Temp.','Vibration','Anomaly','Status']} rows={rows.map(row=>[
+  return <Table pageSize={Math.max(1,rows.length)} head={['Equipment','Type / Model','Site / Line','Hours','Temp.','Vibration','Anomaly','Status']} rows={rows.map(row=>[
     <Link to={'/equipment/'+row.id}><strong>{row.id}</strong><small>{uz(row.name)}</small></Link>,
     <>{uz(row.type)}<small>{row.model}</small></>,<span className="equipment-site">{uz(row.site)}<small>{lineName(row.line)}</small></span>,format(row.hours)+' soat',
     row.latest?row.latest.temperature+' °C':'—',row.latest?row.latest.vibration+' mm/s':'—',row.anomaly?.toFixed(1)??'—',<Badge value={row.status}/>,
@@ -264,7 +273,7 @@ function Overview({data,fleet,demo}:{data:Data;fleet:Equipment[];demo:ReactNode}
   </>;
 }
 function Activity({data}:{data:Data}) {
-  return <ul className="activity">{data.activity.slice(0,6).map(row=><li key={row.id}>{icon('time-line')}<span>{uz(row.message)}<small>{row.created} UTC</small></span></li>)}</ul>;
+  return <ul className="activity">{data.activity.slice(0,6).map(row=><li key={row.id}>{icon('time-line')}<span>{uz(row.message)}<small>{eventTime(row.created)} · Toshkent</small></span></li>)}</ul>;
 }
 
 function ObjectForm({fields,initial={},onSubmit,button='Save'}:{fields:[string,string,string?][];initial?:Record<string,string|number>;onSubmit:(body:Record<string,string|number>)=>Promise<unknown>;button?:string}) {
@@ -290,7 +299,7 @@ function Pipeline({data,mutate,openDemo,site}:{data:Data;mutate:Mutation;openDem
   const navigate=useNavigate();
   const {search}=useLocation();
   const selected=data.pipeline.find(row=>row.id===new URLSearchParams(search).get('case'));
-  const [mode,setMode]=useState('Kanban');
+  const [mode,setMode]=useState('Table');
   const [severity,setSeverity]=useState('');
   const [team,setTeam]=useState('');
   const [type,setType]=useState('');
@@ -330,10 +339,13 @@ function Pipeline({data,mutate,openDemo,site}:{data:Data;mutate:Mutation;openDem
         <div className="toolbar"><Link to={'/equipment/'+selected.equipment+'?tab=AI+Analysis'}>Tahlil, telemetriya va o‘xshash uskunalar →</Link><Link to="/inventory">Zaxiralarga o‘tish →</Link><Link to={'/ai-assistant?context='+selected.equipment}>MAYA yordamchisidan so‘rash →</Link></div>
         {selected.id==='CASE-001'?<div className="toolbar"><button className="primary" onClick={openDemo}>PUMP-104 ssenariysini davom ettirish</button></div>:selected.stage===5?
           <ObjectForm fields={ [['hours','Actual downtime (h)','number'],['cost','Repair cost (UZS)','number'],['cause','Confirmed cause']] } onSubmit={advance} button="Record completed repair"/>:
-          selected.stage<6&&<div className="toolbar"><button className="primary" disabled={busy} onClick={()=>{if(selected.stage<2||window.confirm(uz('Confirm this operational transition?')))void advance();}}>Keyingi bosqich: {uz(data.stages[selected.stage+1])}</button></div>}
+          selected.stage<6&&<div className="toolbar">
+            <button className="primary" disabled={busy} onClick={()=>{if(selected.stage<2||window.confirm(uz('Confirm this operational transition?')))void advance();}}>{selected.stage===1?'Muhandis tekshiruviga yuborish':'Keyingi bosqich: '+uz(data.stages[selected.stage+1])}</button>
+            {selected.stage===1&&<p>Holat muhandis tekshiruvi bosqichiga o‘tadi va o‘zgarish tarixga yoziladi. Bu amal ta’mirni tasdiqlamaydi va ehtiyot qismni band qilmaydi.</p>}
+          </div>}
         {error&&<p className="error" role="alert">{uz(error)}</p>}
       </Panel>
-      <Panel title="Holat tarixi"><Table head={['Stage','Event','Recorded']} rows={events.map(row=>[data.stages[row.stage],row.note,row.created])}/></Panel>
+      <Panel title="Holat tarixi" sub="Toshkent vaqti (UTC+5)"><Table head={['Stage','Event','Recorded']} rows={events.map(row=>[data.stages[row.stage],row.note,eventTime(row.created)])}/></Panel>
     </section></div>}
   </>;
 }
