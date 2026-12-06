@@ -1,5 +1,11 @@
 import {currentLanguage,translate} from './language';
 export const uzbek: Record<string,string> = {
+  "Unit": "O‘lchov birligi",
+  "pcs": "dona",
+  "l": "l",
+  "Forecast shortage": "Prognoz tanqisligi",
+  "Order including safety stock": "Xavfsizlik zaxirasi bilan xarid",
+  "Lubricating oil (demo)": "Moylash moyi (namoyish)",
   "Equipment analysis and engineering review.": "Uskuna tahlili va muhandis tekshiruvi.",
   "Enter a valid date.": "Haqiqiy sanani kiriting.",
   "Equipment not found.": "Uskuna topilmadi.",

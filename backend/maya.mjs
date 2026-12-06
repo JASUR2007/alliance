@@ -102,6 +102,10 @@ export async function createMaya(db) {
   (await extendDemo(db, transaction));
   // Idempotent synthetic seed for volumes created before consumption tracking.
   const historicUse=stmt('INSERT OR IGNORE INTO maya_consumption_history VALUES(?,?,?)');
+  if(!(await getPart.get('OIL-DEMO'))) await transaction(async()=>{
+    await stmt('INSERT INTO maya_part VALUES(?,?,?,?,?,?,?,?,?)').run('OIL-DEMO','Lubricating oil (demo)','Main warehouse',2,0,0,0,0,50000);
+    for(const offset of [-76,-51,-18])await historicUse.run('OIL-DEMO',day(offset),22);
+  });
   (await transaction(async () => {
     for (const id of ['BRG-A','BRG-A-N',...Array.from({length:48},(_,i)=>'SP-'+(201+i))]) {
       const index=Number(id.slice(3))||0;
@@ -311,7 +315,7 @@ export async function createMaya(db) {
       const monthly=recentHistory.reduce((sum,event)=>sum+event.quantity,0)/3;
       // Historical demand scenarios are reported separately from committed work.
       const forecast={ low:Math.max(demand,Math.floor(monthly*.5)), base:Math.max(demand,Math.ceil(monthly)), high:Math.max(demand,Math.ceil(monthly*1.5)) };
-      return {...row,available:free,demand,projected:free-demand,shortage:Math.max(0,demand-free),replenish:Math.max(0,row.safety-free+demand),history,forecast};
+      return {...row,unit:row.id==='OIL-DEMO'?'l':'pcs',forecastShortage:Math.max(0,forecast.base-free),forecastReplenish:Math.max(0,forecast.base+row.safety-free),available:free,demand,projected:free-demand,shortage:Math.max(0,demand-free),replenish:Math.max(0,row.safety-free+demand),history,forecast};
     });
     const counts=Object.fromEntries(await Promise.all(['maya_site','maya_line','maya_component','maya_warehouse','maya_reading','maya_repair','maya_failure','maya_supplier','maya_purchase'].map(async table=>[table,(await stmt('SELECT count(*) AS total FROM '+table).get()).total])));
     const downtime=(await stmt(`SELECT substr(date,1,7) AS month,
