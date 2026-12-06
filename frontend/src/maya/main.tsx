@@ -572,24 +572,29 @@ function Analytics({data}:{data:Data}) {
     <Panel title="ROI kalkulyatori" sub="Hisoblar namoyish ssenariysi taxminlariga asoslangan" extra={<button onClick={()=>{setResult(data.roi);setVersion(n=>n+1);}}>Boshlang‘ich qiymatlarni tiklash</button>}><ObjectForm key={version} fields={roiFields} initial={data.roiInputs} onSubmit={async body=>{setResult(await api<ROI>('/roi',body));}} button="Calculate"/></Panel>
   </>;
 }
-function Assistant({data,language}:{data:Data;language:string}) {
+function Assistant({data,language,mutate}:{data:Data;language:string;mutate:Mutation}) {
   const requested=new URLSearchParams(useLocation().search).get('context')||'PUMP-104';
   const [context,setContext]=useState(requested);
-  useEffect(()=>{setContext(requested);setMessages([]);},[requested]);
-  const [question,setQuestion]=useState('');
-  const [messages,setMessages]=useState<{question:string;answer:string}[]>([]);
-  const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
-  return <Panel title="MAYA yordamchisi" sub={'Оборудование: '+context} extra={<Badge value={data.provider?'Configured':'Unavailable'}/>}>
-    <div className="toolbar"><label>Оборудование <select value={context} onChange={e=>{setContext(e.target.value);setMessages([]);}}>{data.fleet.map(asset=><option key={asset.id} value={asset.id}>{asset.id} · {uz(asset.type)}</option>)}</select></label><p>Выберите оборудование и спросите о показаниях, отклонениях или истории ремонта.</p></div>
-    {!data.provider?<div className="empty">Jonli javoblar uchun serverda OPENROUTER_API_KEY ni sozlang.</div>:<>
-      <div className="chat-log" aria-live="polite">{!messages.length&&<div className="assistant-welcome"><span className="assistant-symbol">{icon('sparkling-2-line')}</span><h3>{language==='ru'?'Чем помочь с оборудованием?':'Uskuna bo‘yicha qanday yordam kerak?'}</h3><p>{context}</p><div className="question-suggestions">{(language==='ru'?['Что изменилось в показаниях?','Какие отклонения требуют проверки?','Покажи историю ремонтов.']:['O‘lchovlarda nima o‘zgardi?','Qaysi og‘ishlarni tekshirish kerak?','Ta’mirlash tarixini ko‘rsat.']).map(text=><button key={text} onClick={()=>setQuestion(text)}>{text}</button>)}</div></div>}{messages.map((row,i)=><article key={i}><b>{row.question}</b><div className="chat-answer">{row.answer.split('\n').map((line,j)=><p key={j}>{line.split(/(\*\*[^*]+\*\*)/g).map((part,k)=>part.startsWith('**')?<strong key={k}>{part.slice(2,-2)}</strong>:part.replace(/^#{1,6}\s*/,''))}</p>)}</div></article>)}</div>
-      <form className="toolbar" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{const reply=await api<{answer:string}>('/chat',{question,language,context});setMessages(prev=>[...prev,{question,answer:reply.answer}]);setQuestion('');}catch(failure){setError(toMessage(failure));}finally{setBusy(false);}}}>
-        <input maxLength={120} required aria-label="Savol" placeholder={context+' — что изменилось?'} value={question} onChange={e=>setQuestion(e.target.value)}/><button disabled={busy} className="primary">{busy?'Waiting…':'Ask MAYA'}</button>
-      </form>
+  const [error,setError]=useState('');
+  useEffect(()=>{setContext(requested);setError('');},[requested]);
+  const ru=language==='ru';
+  const asset=data.fleet.find(row=>row.id===context);
+  const neural=data.neuralResults?.find(row=>row.equipment===context);
+  const alert=data.alerts.find(row=>row.equipment===context);
+  return <>
+    <Panel title={ru?'Анализ оборудования':'Uskuna tahlili'} sub={ru?'Выберите оборудование и запустите анализ показаний.':'Uskunani tanlang va o‘lchovlar tahlilini boshlang.'}>
+      <div className="toolbar"><label>{ru?'Оборудование':'Uskuna'} <select disabled={busy} value={context} onChange={e=>{setContext(e.target.value);setError('');}}>{data.fleet.map(row=><option key={row.id} value={row.id}>{row.id} · {uz(row.type)}</option>)}</select></label>
+      <button className="primary" disabled={busy||!asset} onClick={async()=>{setBusy(true);setError('');try{await mutate('/equipment/'+context+'/analyze',{});}catch(failure){setError(toMessage(failure));}finally{setBusy(false);}}}>{busy?(ru?'Анализ выполняется…':'Tahlil bajarilmoqda…'):(ru?'Проанализировать оборудование':'Uskunani tahlil qilish')}</button></div>
       {error&&<p className="error" role="alert">{uz(error)}</p>}
-    </>}
-  </Panel>;
+      {asset&&<div className="readings toolbar">{Object.entries(sensors).map(([key,unit])=><div key={key}><small>{uz(key)}</small><b>{asset.latest?.[key as Sensor]??'—'} {unit}</b></div>)}</div>}
+    </Panel>
+    <Panel title={ru?'Следующие действия':'Keyingi amallar'} sub={context}>
+      <div className="toolbar"><p>{alert||neural?.anomaly?(ru?'Обнаружены отклонения. Изучите показатели и направьте оборудование на проверку инженеру.':'Og‘ishlar aniqlandi. Ko‘rsatkichlarni ko‘rib chiqing va uskunani muhandis tekshiruviga yuboring.'):(ru?'Запустите анализ и изучите результат. Отсутствие сигнала не подтверждает исправность оборудования.':'Tahlilni boshlang va natijani ko‘rib chiqing. Signal yo‘qligi uskuna sozligini tasdiqlamaydi.')}</p></div>
+      <div className="toolbar"><Link to={'/equipment/'+context+'?tab=Telemetry'}>{ru?'История показаний →':'O‘lchovlar tarixi →'}</Link><Link to={'/equipment/'+context+'?tab=History'}>{ru?'История ремонтов →':'Ta’mirlash tarixi →'}</Link><Link to="/pipeline">{ru?'Процесс ремонта →':'Ta’mirlash jarayoni →'}</Link></div>
+    </Panel>
+    <Predictions key={context} data={data} equipment={context} mutate={mutate}/>
+  </>;
 }
 const importColumns = {
   equipment:['id','name','type','site','model','hours'],
@@ -725,7 +730,7 @@ function App() {
     '/inventory':'Track stock, reservations and projected shortages.',
     '/procurement':'Compare supply lead times and follow internal transfers.',
     '/analytics':'Estimate downtime avoided and the economic impact of planned work.',
-    '/ai-assistant':'Ask questions about the synthetic maintenance scenario.',
+    '/ai-assistant':'Equipment analysis and engineering review.',
     '/settings':'Manage the demo and inspect its data sources.',
     '/data-sources':'Review the synthetic enterprise data and import new records.',
   };
@@ -775,7 +780,7 @@ function App() {
         <Route path="/spare-parts" element={<Navigate to="/inventory" replace/>}/>
         <Route path="/procurement" element={<Procurement data={data}/>}/>
         <Route path="/analytics" element={<Analytics data={data}/>}/>
-        <Route path="/ai-assistant" element={<Assistant data={data} language={language}/>}/>
+        <Route path="/ai-assistant" element={<Assistant data={data} language={language} mutate={mutate}/>}/>
         <Route path="/data-sources" element={<DataSources data={data} mutate={mutate}/>}/>
         <Route path="/settings" element={<Settings data={data} start={()=>{setRunning(true);navigate('/');}} reset={()=>void change(0)}/>}/>
         <Route path="*" element={<Panel title="Sahifa mavjud emas"><p className="empty"><Link to="/">Umumiy ko‘rinishga qaytish</Link></p></Panel>}/>

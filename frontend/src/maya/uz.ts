@@ -1,5 +1,6 @@
 import {currentLanguage,translate} from './language';
 export const uzbek: Record<string,string> = {
+  "Equipment analysis and engineering review.": "Uskuna tahlili va muhandis tekshiruvi.",
   "Enter a valid date.": "Haqiqiy sanani kiriting.",
   "Equipment not found.": "Uskuna topilmadi.",
   "Part not found.": "Ehtiyot qism topilmadi.",

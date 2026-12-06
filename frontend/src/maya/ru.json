@@ -1694,5 +1694,6 @@
   "Holat muhandis tekshiruvi bosqichiga o‘tadi va o‘zgarish tarixga yoziladi. Bu amal ta’mirni tasdiqlamaydi va ehtiyot qismni band qilmaydi.": "Заявка перейдёт на этап проверки инженером. Изменение сохранится в истории. Отправка на проверку не подтверждает ремонт и не резервирует запчасти.",
   "Har xil turdagi uskunalar · har bir turda avval kritik holatlar": "Разные типы оборудования · внутри каждого типа сначала критические состояния",
   "Toshkent": "Ташкент",
-  "Toshkent vaqti (UTC+5)": "Время Ташкента (UTC+5)"
+  "Toshkent vaqti (UTC+5)": "Время Ташкента (UTC+5)",
+  "Equipment analysis and engineering review.": "Анализ оборудования и проверка инженером."
 }
