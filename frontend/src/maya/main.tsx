@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import 'remixicon/fonts/remixicon.css';
@@ -90,16 +91,33 @@ function ThemeControl() {
     document.addEventListener('keydown',escape);
     return()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',escape);};
   },[open]);
+  function selectTheme(value:Theme) {
+    const html=document.documentElement;
+    const next=value==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):value;
+    const apply=()=>{
+      html.dataset.theme=next;
+      flushSync(()=>{setTheme(value);setOpen(false);});
+      trigger.current?.focus();
+    };
+    if (html.dataset.theme===next || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      apply();
+      return;
+    }
+    const rect=trigger.current?.getBoundingClientRect();
+    const x=rect?rect.left+rect.width/2:window.innerWidth;
+    const y=rect?rect.top+rect.height/2:0;
+    html.style.setProperty('--theme-origin',x+'px '+y+'px');
+    html.style.setProperty('--theme-radius',Math.hypot(Math.max(x,window.innerWidth-x),Math.max(y,window.innerHeight-y))+'px');
+    document.startViewTransition(apply);
+  }
   return <div className="theme-control" ref={root}>
     <button ref={trigger} className="theme-trigger" type="button" aria-label="Mavzuni almashtirish" aria-expanded={open} aria-controls="theme-picker" onClick={()=>setOpen(!open)}>
-      {icon(themes[theme].icon)}<span>{themes[theme].label}</span>{icon('arrow-down-s-line')}
+      {icon(themes[theme].icon)}
     </button>
     {open&&<fieldset id="theme-picker" className="theme-picker">
       <legend>Ko‘rinish mavzusi</legend>
       {(Object.keys(themes) as Theme[]).map(value=><label className="theme-choice" key={value}>
-        <input type="radio" name="maya-theme" checked={theme===value} onClick={()=>{
-          setTheme(value);setOpen(false);trigger.current?.focus();
-        }} onChange={()=>setTheme(value)}/>
+        <input type="radio" name="maya-theme" checked={theme===value} onChange={()=>selectTheme(value)} onClick={()=>{if(theme===value){setOpen(false);trigger.current?.focus();}}}/>
         <span className={'theme-preview preview-'+value} aria-hidden="true">{icon(themes[value].icon)}</span>
         <span><b>{themes[value].label}</b><small>{themes[value].description}</small></span>
         {theme===value&&icon('check-line')}

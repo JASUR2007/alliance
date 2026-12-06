@@ -192,3 +192,20 @@ tbody tr:hover { background: var(--bg); }
   .kanban { grid-template-columns: repeat(7,minmax(205px,78vw)); scroll-snap-type: x proximity; }
   .kanban > section { scroll-snap-align: start; }
 }
+.theme-trigger { display: grid; place-items: center; width: 42px; padding: 5px; }
+.theme-trigger i:last-child { font-size: 18px; color: var(--blue); }
+.theme-choice:hover .theme-preview { border-color: var(--blue); }
+.theme-picker { transform-origin: top right; animation: theme-menu-in .18s ease-out both; }
+@keyframes theme-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: maya-theme-reveal .48s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes maya-theme-reveal {
+  from { clip-path: circle(0 at var(--theme-origin, 100% 0%)); }
+  to { clip-path: circle(var(--theme-radius, 150vmax) at var(--theme-origin, 100% 0%)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-picker { animation: none; }
+}
