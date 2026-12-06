@@ -9,13 +9,34 @@ services:
   backend:
     build: ./backend
     environment:
+      DATABASE_URL: postgresql://maya:maya-local@postgres:5432/maya
       DATA_DIR: /app/data
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/auto}
+      MAYA_SEED_SIZE: ${MAYA_SEED_SIZE:-full}
     volumes:
       - alliance-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 5s
       timeout: 3s
       retries: 10
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: maya
+      POSTGRES_USER: maya
+      POSTGRES_PASSWORD: maya-local
+    volumes:
+      - maya-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maya -d maya"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
 volumes:
   alliance-data:
+  maya-postgres:
