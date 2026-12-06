@@ -731,7 +731,11 @@ function App() {
       {normalized&&<div className="popover search-results">{results.length?results.map((row,i)=><Link key={i} to={row.path} onClick={()=>setQuery('')}>{uz(row.label)}</Link>):<p>Natija topilmadi.</p>}</div>}</div>
       <select aria-label="Maydon" className="site" value={site} onChange={e=>setSite(e.target.value)}><option value="">Barcha maydonlar</option>{data?.sites.map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select>
       <ThemeControl/>
-      <select aria-label="Язык" value={language} onChange={e=>{localStorage.setItem('maya-language',e.target.value);window.location.reload();}}><option value="ru">Русский</option><option value="uz">O‘zbekcha</option></select>
+      <button className="icon language-flag" aria-label={language==='uz'?'Переключить на русский':'O‘zbek tiliga o‘tish'} title={language==='uz'?'Русский':'O‘zbekcha'} onClick={()=>{localStorage.setItem('maya-language',language==='uz'?'ru':'uz');window.location.reload();}}>
+        <svg width="26" height="18" viewBox="0 0 36 24" aria-hidden="true" style={{borderRadius:3,boxShadow:'0 0 0 1px #94a3b840'}}>
+          {language==='uz'?<><path fill="#1eb53a" d="M0 0h36v24H0z"/><path fill="#ce1126" d="M0 0h36v16H0z"/><path fill="#fff" d="M0 0h36v15H0z"/><path fill="#ce1126" d="M0 0h36v9H0z"/><path fill="#0099b5" d="M0 0h36v8H0z"/><circle cx="5" cy="4" r="2.8" fill="#fff"/><circle cx="6" cy="3.6" r="2.5" fill="#0099b5"/>{[0,1,2].flatMap(row=>Array.from({length:3+row},(_,col)=><circle key={row+'-'+col} cx={10+col*2} cy={2+row*2} r=".45" fill="#fff"/>))}</>:<><path fill="#fff" d="M0 0h36v24H0z"/><path fill="#0039a6" d="M0 8h36v16H0z"/><path fill="#d52b1e" d="M0 16h36v8H0z"/></>}
+        </svg>
+      </button>
       <div className="notifications"><button className="icon" aria-expanded={notifications} aria-label="Bildirishnomalar" onClick={()=>setNotifications(!notifications)}>{icon('notification-3-line')}</button>
         {notifications&&data&&<div className="popover"><b>Faollik</b><Activity data={data}/></div>}
       </div>
