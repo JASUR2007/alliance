@@ -184,8 +184,8 @@ function Trend({readings,sensor,threshold,baseline,peers}:{readings:Reading[];se
 }
 function GroupBars({data,fields,label}:{data:object[];fields:string[];label:string}) {
   return <div className="chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={data} margin={{top:10,right:10,bottom:3,left:0}}>
-    <CartesianGrid stroke="var(--line)" vertical={false} strokeDasharray="4 4"/><XAxis dataKey={label} tickLine={false} axisLine={false} tick={{fontSize:11,fill:'var(--muted)'}}/>
-    <YAxis width={33} allowDecimals={false} axisLine={false} tickLine={false} tick={{fontSize:11,fill:'var(--muted)'}}/><Tooltip contentStyle={{background:'var(--surface)',borderColor:'var(--line)',color:'var(--text)'}}/><Legend iconType="circle" iconSize={8}/>
+    <CartesianGrid stroke="var(--line)" vertical={false} strokeDasharray="4 4"/><XAxis dataKey={label} tickFormatter={value=>uz(String(value))} tickLine={false} axisLine={false} tick={{fontSize:11,fill:'var(--muted)'}}/>
+    <YAxis width={33} allowDecimals={false} axisLine={false} tickLine={false} tick={{fontSize:11,fill:'var(--muted)'}}/><Tooltip labelFormatter={value=>uz(String(value))} contentStyle={{background:'var(--surface)',borderColor:'var(--line)',color:'var(--text)'}}/><Legend iconType="circle" iconSize={8}/>
     {fields.map((field,index)=><Bar key={field} dataKey={field} name={uz(field)} fill={colors[index]} radius={[3,3,0,0]} maxBarSize={38} isAnimationActive={false}/>)}
   </BarChart></ResponsiveContainer></div>;
 }
@@ -456,6 +456,22 @@ function Predictions({data,equipment,mutate}:{data:Data;equipment:string;mutate:
     </article>)}
   </Panel>;
 }
+function InventoryGuide() {
+  const ru=currentLanguage()==='ru';
+  const items=ru?[
+    ['Свободный запас','Остаток − резерв − блокировка','Количество, которое можно использовать сейчас.'],
+    ['Потребность на 30 дней','Расход за 90 дней ÷ 3','Округляется вверх и не может быть ниже потребности заявок.'],
+    ['Сколько докупить','Потребность − свободный запас','Если результат положительный, это прогнозный дефицит.']
+  ]:[
+    ['Erkin zaxira','Qoldiq − band qilingan − bloklangan','Hozir foydalanish mumkin bo‘lgan miqdor.'],
+    ['30 kunlik ehtiyoj','90 kunlik sarf ÷ 3','Yuqoriga yaxlitlanadi va talabnomalar ehtiyojidan kam bo‘lmaydi.'],
+    ['Xarid miqdori','Ehtiyoj − erkin zaxira','Musbat natija — prognoz qilinayotgan tanqislik.']
+  ];
+  return <Panel title={ru?'Как рассчитывается потребность':'Ehtiyoj qanday hisoblanadi'} sub={ru?'От складского остатка к плану закупок':'Ombor qoldig‘idan xarid rejasigacha'}>
+    <div className="inventory-guide">{items.map(([title,formula,description],index)=><article key={title}><span className="guide-number">{index+1}</span><h3>{title}</h3><strong>{formula}</strong><p>{description}</p></article>)}</div>
+    <div className="inventory-guide-footer"><p>{ru?'Сравните потребность с запасом. При дефиците проверьте заявки и запланируйте закупку. Поставки учитываются отдельно.':'Ehtiyojni zaxira bilan solishtiring. Tanqislik bo‘lsa, talabnomalarni tekshiring va xaridni rejalashtiring. Yetkazmalar alohida ko‘rsatiladi.'}</p><details><summary>{ru?'Методика и ограничения':'Hisoblash usuli va cheklovlar'}</summary><p>{ru?'Прогноз основан на истории расхода. Низкий сценарий — 50%, высокий — 150% среднего, но не ниже потребности заявок. Заказ со страховым запасом дополнительно включает минимальный резерв. Отрицательный остаток после работ означает дефицит по заявкам. Данные синтетические; история расхода создана для демонстрации.':'Prognoz sarf tarixiga asoslanadi. Past ssenariy — o‘rtacha sarfning 50%, yuqori — 150%, lekin talabnomalar ehtiyojidan kam emas. Xavfsizlik zaxirasi bilan xarid minimal zaxirani ham qoplaydi. Ishlardan keyingi manfiy qoldiq talabnomalar bo‘yicha tanqislikni bildiradi. Ma’lumotlar sun’iy; sarf tarixi namoyish uchun yaratilgan.'}</p></details></div>
+  </Panel>;
+}
 function Inventory({data,mutate}:{data:Data;mutate:Mutation}) {
   const [query,setQuery]=useState('');
   const [tab,setTab]=useState('Stock Balance');
@@ -474,7 +490,7 @@ function Inventory({data,mutate}:{data:Data;mutate:Mutation}) {
     <Panel title={currentLanguage()==='ru'?'Прогноз расходников · демонстрационный пример':'Sarf materiallari prognozi · namoyish misoli'} sub={currentLanguage()==='ru'?'Масло · потребность на 30 дней по истории расхода':'Moy · sarf tarixi asosida 30 kunlik ehtiyoj'}>
       {data.inventory.filter(row=>row.id==='OIL-DEMO').map(row=><div className="toolbar" key={row.id}><div className="readings"><div><small>{currentLanguage()==='ru'?'На складе':'Omborda'}</small><b>{row.available} l</b></div><div><small>{currentLanguage()==='ru'?'Потребуется за 30 дней':'30 kun uchun kerak'}</small><b>{row.forecast.base} l</b></div><div><small>{currentLanguage()==='ru'?'Нужно докупить':'Xarid qilish kerak'}</small><b>{row.forecastShortage} l</b></div></div><p>{row.forecast.base} − {row.available} = {row.forecastShortage} l</p><Link to="/procurement">{currentLanguage()==='ru'?'Перейти к закупкам →':'Xaridlarga o‘tish →'}</Link></div>)}
     </Panel>
-    <Panel title="Как читать запасы и прогноз"><p>Свободно = физический остаток − резерв − блокировка. Остаток после работ = свободно − потребность подтверждённых заявок. Отрицательное значение означает дефицит. Ожидаемые поставки показаны отдельно и не прибавляются к остатку.</p><p>Прогноз расхода на 30 дней = расход за последние 90 дней ÷ 3, с округлением вверх и не ниже потребности заявок. Низкий и высокий сценарии используют 50% и 150% среднего расхода. Это расчёт по истории, а не нейросетевой прогноз.</p><p>Откройте «Прогноз потребности», найдите деталь и сравните расход со свободным запасом. При дефиците проверьте заявки на ремонт и перейдите в «Закупки». Данные демонстрационные; история расхода сейчас создаётся автоматически.</p></Panel>
+    <InventoryGuide/>
     {tab==='Stock Movements'?<Panel title="Zaxira harakati"><Table head={['Part','Movement','Units','Date / Status']} rows={[
       ...data.transfer.map(row=>[row.part,'Internal transfer',row.quantity,row.arrival+' · '+row.status]),
       ...data.consumption.map(row=>[row.part,'Maintenance consumption',row.quantity,'Completed']),
