@@ -1,4 +1,5 @@
 import { extendDemo, kinds, stages } from './demo-data.mjs';
+import { trainPumpDetector } from './neural.mjs';
 
 const keys = ['vibration', 'temperature', 'pressure', 'load', 'rpm', 'current'];
 const normal = { vibration: 2.5, temperature: 68, pressure: 6.2, load: 72, rpm: 1480, current: 31 };
@@ -57,6 +58,8 @@ export async function createMaya(db) {
     'CREATE TABLE IF NOT EXISTS maya_part(id TEXT PRIMARY KEY,name TEXT,warehouse TEXT,physical INTEGER,reserved INTEGER,blocked INTEGER,safety INTEGER,incoming INTEGER,price INTEGER,CHECK(physical >= reserved+blocked))',
     'CREATE TABLE IF NOT EXISTS maya_demo(id INTEGER PRIMARY KEY,step INTEGER,revision INTEGER)',
     'CREATE TABLE IF NOT EXISTS maya_alert(equipment TEXT PRIMARY KEY REFERENCES maya_equipment(id),evidence TEXT,reviewed INTEGER)',
+    'CREATE TABLE IF NOT EXISTS maya_neural_result(equipment TEXT PRIMARY KEY REFERENCES maya_equipment(id),result TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS maya_neural_review(id INTEGER PRIMARY KEY,equipment TEXT REFERENCES maya_equipment(id),model_version TEXT,decision TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP)',
     'CREATE TABLE IF NOT EXISTS maya_work(equipment TEXT PRIMARY KEY REFERENCES maya_equipment(id),status TEXT,team TEXT,date TEXT,duration INTEGER,cost INTEGER,cause TEXT)',
     'CREATE TABLE IF NOT EXISTS maya_transfer(part TEXT PRIMARY KEY REFERENCES maya_part(id),quantity INTEGER,status TEXT,arrival TEXT)',
     'CREATE TABLE IF NOT EXISTS maya_usage(part TEXT PRIMARY KEY REFERENCES maya_part(id),quantity INTEGER)',
@@ -114,9 +117,27 @@ export async function createMaya(db) {
     const evidence=analyze(rows);
     if (evidence && (await getEquipment.get(id))?.type!=='Pump') for (const sample of Object.values(evidence)) sample.thresholdAlert=false;
     if (evidence) (await stmt('INSERT INTO maya_alert VALUES(?,?,0) ON CONFLICT(equipment) DO UPDATE SET evidence=excluded.evidence,reviewed=0').run(id,JSON.stringify(evidence)));
+    if ((await getEquipment.get(id))?.type==='Pump') {
+      const neural=trainPumpDetector(await readings(id,90));
+      if (neural) await stmt('INSERT INTO maya_neural_result VALUES(?,?) ON CONFLICT(equipment) DO UPDATE SET result=excluded.result').run(id,JSON.stringify(neural));
+    }
     return evidence;
   };
   (await db.exec('CREATE TABLE IF NOT EXISTS maya_seed_tasks (task TEXT PRIMARY KEY)'));
+  if (!(await stmt("SELECT 1 FROM maya_seed_tasks WHERE task='mixed-demo-cases-v1'").get())) await transaction(async()=>{
+    const assets=await stmt('SELECT id,type FROM maya_equipment WHERE synthetic=1 AND id<>? ORDER BY id').all('PUMP-104');
+    const groups=kinds.map(([,type])=>assets.filter(asset=>asset.type===type));
+    const mixed=[];
+    for(let i=0;mixed.length<assets.length;i++)for(const group of groups)if(group[i])mixed.push(group[i]);
+    const cases=await stmt("SELECT c.* FROM maya_case c WHERE c.stage<4 AND (SELECT count(*) FROM maya_case_event e WHERE e.case_id=c.id)=1 ORDER BY c.id").all();
+    for(const [index,entry] of cases.entries()){
+      const asset=mixed[index];if(!asset)break;
+      if(await stmt('SELECT 1 FROM maya_case WHERE equipment=? AND stage<6 AND id<>?').get(asset.id,entry.id))continue;
+      const part=(await stmt('SELECT part FROM maya_component WHERE equipment=? ORDER BY id LIMIT 1').get(asset.id))?.part;
+      await stmt('UPDATE maya_case SET equipment=?,part=?,issue=? WHERE id=?').run(asset.id,part??entry.part,'Condition review',entry.id);
+    }
+    await stmt("INSERT INTO maya_seed_tasks VALUES('mixed-demo-cases-v1')").run();
+  });
   if (!(await stmt("SELECT 1 FROM maya_seed_tasks WHERE task='critical-analysis'").get())) (await transaction(async ()=>{
     for (const row of (await stmt("SELECT equipment FROM maya_asset_profile WHERE state='Critical'").all())) (await run(row.equipment));
     (await stmt("INSERT INTO maya_seed_tasks VALUES('critical-analysis')").run());
@@ -286,7 +307,8 @@ export async function createMaya(db) {
         +(row.id==='BRG-A' && demo.step===5 ? 1 : 0);
       const free=available(row);
       const history=allHistory.filter(entry=>entry.part===row.id);
-      const monthly=history.reduce((sum,event)=>sum+event.quantity,0)/3;
+      const recentHistory=history.filter(event=>event.date>=day(-89)&&event.date<=day(0));
+      const monthly=recentHistory.reduce((sum,event)=>sum+event.quantity,0)/3;
       // Historical demand scenarios are reported separately from committed work.
       const forecast={ low:Math.max(demand,Math.floor(monthly*.5)), base:Math.max(demand,Math.ceil(monthly)), high:Math.max(demand,Math.ceil(monthly*1.5)) };
       return {...row,available:free,demand,projected:free-demand,shortage:Math.max(0,demand-free),replenish:Math.max(0,row.safety-free+demand),history,forecast};
@@ -298,7 +320,7 @@ export async function createMaya(db) {
       FROM maya_repair GROUP BY month ORDER BY month DESC LIMIT 6`).all()).reverse();
     const comparison=(await stmt("SELECT equipment,data FROM maya_reading JOIN maya_equipment ON maya_equipment.id=equipment WHERE type='Pump' AND model='CNP 150' AND equipment<>'PUMP-104' AND date=? AND scenario IN (0,2) AND synthetic=1 ORDER BY equipment LIMIT 5").all(day(0))).map(row=>JSON.parse(row.data));
     const peers=Object.fromEntries(keys.map(key=>[key,comparison.length?comparison.reduce((sum,row)=>sum+row[key],0)/comparison.length:null]));
-    return { demo,fleet,inventory,alerts,pipeline,stages,counts,downtime,peers,baseline:normal,work:(await stmt('SELECT * FROM maya_work').all()),transfer:(await stmt('SELECT * FROM maya_transfer').all()),consumption:(await stmt('SELECT * FROM maya_usage').all()),
+    return { demo,fleet,inventory,alerts,neuralResults:(await stmt('SELECT equipment,result FROM maya_neural_result').all()).map(row=>({equipment:row.equipment,...JSON.parse(row.result)})),pipeline,stages,counts,downtime,peers,baseline:normal,work:(await stmt('SELECT * FROM maya_work').all()),transfer:(await stmt('SELECT * FROM maya_transfer').all()),consumption:(await stmt('SELECT * FROM maya_usage').all()),
       mapping:(await stmt('SELECT * FROM maya_mapping').get()),activity:(await stmt('SELECT * FROM maya_activity ORDER BY id DESC LIMIT 30').all()),telemetry:await readings('PUMP-104',30),sites,warehouses,thresholds:limits,date:day(0),
       roi:roi(initialROI),roiInputs:initialROI,provider:Boolean(process.env.OPENROUTER_API_KEY),
       similarCase:{equipment:'PUMP-102',date:'2026-10-18',finding:'Drive-end bearing wear',action:'Bearing replaced after inspection'},
@@ -366,7 +388,7 @@ export async function createMaya(db) {
       (await stmt('UPDATE maya_part SET name=?,warehouse=?,physical=?,safety=?,price=? WHERE id=?').run(label(body?.name),label(body?.warehouse),physical,number(body?.safety),number(body?.price),id));
       (await log('Part updated · '+id)); return dashboard();
     }
-    const match=/^\/equipment\/([A-Z0-9-]+)(?:\/(readings|analyze))?$/.exec(path);
+    const match=/^\/equipment\/([A-Z0-9-]+)(?:\/(readings|analyze|review))?$/.exec(path);
     if (match) {
       const [,id,action]=match;
       const item=(await getEquipment.get(id));
@@ -391,17 +413,28 @@ export async function createMaya(db) {
         if (!(await run(id))) fail(422,'Learning baseline: at least 15 complete readings are required.');
         (await log('Statistical analysis · '+id)); return dashboard();
       }
+      if (method==='POST' && action==='review') {
+        if (!['confirmed','rejected'].includes(body?.decision)) fail(400,'Choose confirmed or rejected.');
+        const result=await stmt('SELECT result FROM maya_neural_result WHERE equipment=?').get(id);
+        if (!result) fail(422,'Run the neural analysis first.');
+        await stmt('INSERT INTO maya_neural_review(equipment,model_version,decision) VALUES(?,?,?)').run(id,JSON.parse(result.result).version,body.decision);
+        await log('Neural review · '+id+' · '+body.decision);
+        return dashboard();
+      }
     }
     if (method==='POST' && path==='/chat') {
       if (!process.env.OPENROUTER_API_KEY) fail(503,'Configure OPENROUTER_API_KEY to enable OpenRouter.');
       const question=label(body?.question);
       const language=['en','ru','uz'].includes(body.language)?body.language:'en';
-      const requested=typeof body.context==='string'&&/^[A-Z0-9-]{1,32}$/.test(body.context)?body.context:'PUMP-104';
+      const mentioned=question.toUpperCase().match(/\b(?:PUMP|CMP|MTR|CONV|CRUSH|MILL|FAN|GBX|HYD|TRK)-\d+\b/)?.[0];
+      const requested=mentioned||(typeof body.context==='string'&&/^[A-Z0-9-]{1,32}$/.test(body.context)?body.context:'PUMP-104');
       const seeded=(await getEquipment.get(requested))?.synthetic===1;
       const demo=(await getDemo.get());
-      const history=seeded?(await stmt("SELECT date,data FROM maya_reading WHERE equipment=? AND scenario=2 ORDER BY date DESC LIMIT 6").all(requested)).map(row=>({date:row.date,...JSON.parse(row.data)})):[];
+      const history=seeded?(await readings(requested,6)):[];
       const repairs=seeded?(await stmt("SELECT date,kind,hours,cost FROM maya_repair WHERE equipment=? AND id NOT LIKE 'WO-CASE-%' ORDER BY date DESC LIMIT 4").all(requested)):[];
-      const context={equipment:seeded?requested:null,history,repairs,pumpDemo:requested==='PUMP-104'?{normal,limits,readings:demo.step>=1?degraded:[],step:demo.step}:null};
+      const alert=seeded?(await stmt('SELECT evidence,reviewed FROM maya_alert WHERE equipment=?').get(requested)):null;
+      const neural=seeded?(await stmt('SELECT result FROM maya_neural_result WHERE equipment=?').get(requested)):null;
+      const context={equipment:seeded?requested:null,history,repairs,analysis:alert?{evidence:JSON.parse(alert.evidence),reviewed:Boolean(alert.reviewed)}:null,neural:neural?JSON.parse(neural.result):null,pumpDemo:requested==='PUMP-104'?{normal,limits,readings:demo.step>=1?degraded:[],step:demo.step}:null};
       await reserveAssistantRequest();
       const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
         method:'POST',signal:AbortSignal.timeout(20000),

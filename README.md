@@ -2,6 +2,8 @@
 
 MAYA — NKMK ideatoni uchun sanoat uskunalariga profilaktik xizmat ko‘rsatish va ehtiyot qismlarga talabni prognozlash namoyishi. Interfeys o‘zbek tilida, lotin yozuvida. Namoyishda NKMKning haqiqiy ishlab chiqarish ma’lumotlari ishlatilmaydi.
 
+Nasos tahlilida `pump-ae-demo-v1` 6–3–6 avtoenkoderi har bir nasosning dastlabki 70% o‘lchovlarida alohida o‘qitiladi; keyingi yozuvlar chegarani belgilash uchun ishlatiladi, oxirgi uchta o‘lchov esa baholanadi. Kamida 30 ta to‘liq o‘lchov kerak. Sensor hissasi tiklash xatosi orqali ko‘rsatiladi. Bu sun’iy ma’lumotlarga asoslangan namoyish modeli: haqiqiy nosozliklarda aniqlik, yolg‘on signal va qamrov hali o‘lchanmagan. Muhandis tasdiqlash yoki rad etish qarori alohida saqlanadi; bu qaror hozircha modelni qayta o‘qitmaydi.
+
 ## Ish jarayoni
 
 **PUMP-104** nasosida tebranish ortganda MAYA o‘lchovlarni tarixiy me’yor bilan solishtiradi. Muhandis tashxisni tasdiqlaydi. Tizim BRG-A podshipnigi qoldig‘ini tekshiradi, omborlararo ko‘chirishni xarid bilan solishtiradi va ta’mirlashni rejalashtiradi. Ta’mir yakunlangach, qism sarfi yoziladi va taxminiy iqtisodiy samara hisoblanadi.

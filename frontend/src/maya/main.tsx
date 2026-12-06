@@ -6,6 +6,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieCh
 import 'remixicon/fonts/remixicon.css';
 import './maya.css';
 import { uz } from './uz';
+import { currentLanguage, localizePage } from './language';
 
 const sensors = { vibration:'mm/s', temperature:'°C', pressure:'bar', load:'%', rpm:'RPM', current:'A' };
 type Sensor = keyof typeof sensors;
@@ -14,9 +15,10 @@ type Equipment = {id:string;name:string;model:string;type:string;site:string;hou
 type Part = {id:string;name:string;warehouse:string;physical:number;reserved:number;blocked:number;available:number;demand:number;shortage:number;incoming:number;safety:number;projected:number;replenish:number;price:number;history:{date:string;quantity:number}[];forecast:{low:number;base:number;high:number}};
 type Evidence = {value:number;baseline:number;score:number;persistent:boolean;thresholdAlert:boolean;threshold:number};
 type Alert = {equipment:string;reviewed:number;score:number;flagged:number;evidence:Record<Sensor,Evidence>};
+type NeuralResult = {equipment:string;version:string;score:number;threshold:number;anomaly:boolean;contributions:Record<Sensor,number>;trainingCount:number;validationCount:number;validatedOnRealFailures:boolean};
 type ROI = {before:number;after:number;remaining:number;additional:number;avoided:number;gross:number;net:number;roi:number|null};
 type Data = {
-  demo:{step:number;revision:number}; fleet:Equipment[]; inventory:Part[]; alerts:Alert[];
+  demo:{step:number;revision:number}; fleet:Equipment[]; inventory:Part[]; alerts:Alert[]; neuralResults:NeuralResult[];
   work:{equipment:string;status:string;team:string;date:string;duration:number|null;cost:number|null;cause:string|null}[];
   transfer:{part:string;quantity:number;status:string;arrival:string}[];
   consumption:{part:string;quantity:number}[];
@@ -351,16 +353,17 @@ function Pipeline({data,mutate,openDemo,site}:{data:Data;mutate:Mutation;openDem
 }
 function EquipmentPage({fleet,mutate}:{fleet:Equipment[];mutate:Mutation}) {
   const [query,setQuery]=useState('');
+  const [typeFilter,setTypeFilter]=useState('all');
   const [sort,setSort]=useState('id');
   const [adding,setAdding]=useState(false);
   const [page,setPage]=useState(1);
   const [size,setSize]=useState(25);
-  const matching=fleet.filter(row=>[row.id,row.name,row.type,row.status,row.site,lineName(row.line)??''].some(field=>[field,uz(field)].some(value=>value.toLowerCase().includes(query.trim().toLowerCase()))))
-    .sort((a,b)=>sort==='hours'?b.hours-a.hours:a.id.localeCompare(b.id));
+  const matching=fleet.filter(row=>(typeFilter==='all'||row.type===typeFilter)&&[row.id,row.name,row.type,row.status,row.site,lineName(row.line)??''].some(field=>[field,uz(field)].some(value=>value.toLowerCase().includes(query.trim().toLowerCase()))))
+    .sort((a,b)=>sort==='hours'?b.hours-a.hours:Number(b.type==='Pump')-Number(a.type==='Pump')||a.id.localeCompare(b.id));
   return <>
     {adding&&<Panel title="Uskuna qo‘shish"><ObjectForm fields={equipmentFields} onSubmit={async body=>{await mutate('/equipment',body);setAdding(false);}}/></Panel>}
     <Panel title="Uskunalar reyestri" sub={matching.length+' ta yozuv'} extra={<button className="primary" aria-expanded={adding} onClick={()=>setAdding(!adding)}>{icon(adding?'close-line':'add-line')}{adding?'Shaklni yopish':'Uskuna qo‘shish'}</button>}>
-      <div className="toolbar"><input aria-label="Uskunalarni filtrlash" placeholder="Uskuna qidirish" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/><select aria-label="Uskunalarni saralash" value={sort} onChange={e=>setSort(e.target.value)}><option value="id">Uskuna ID</option><option value="hours">Eng ko‘p ishlagan</option></select><button onClick={()=>exportCSV('maya-equipment',['id','name','type','site','model','hours'],matching.map(row=>[row.id,row.name,row.type,row.site,row.model,row.hours]))}>CSV yuklab olish</button></div>
+      <div className="toolbar"><input aria-label="Uskunalarni filtrlash" placeholder="Uskuna qidirish" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/><select aria-label="Uskuna turini filtrlash" value={typeFilter} onChange={e=>{setTypeFilter(e.target.value);setPage(1);}}><option value="all">Barcha turlar</option>{[...new Set(fleet.map(row=>row.type))].sort().map(type=><option key={type} value={type}>{uz(type)}</option>)}</select><select aria-label="Uskunalarni saralash" value={sort} onChange={e=>setSort(e.target.value)}><option value="id">Avval nasoslar</option><option value="hours">Eng ko‘p ishlagan</option></select><button onClick={()=>exportCSV('maya-equipment',['id','name','type','site','model','hours'],matching.map(row=>[row.id,row.name,row.type,row.site,row.model,row.hours]))}>CSV yuklab olish</button></div>
       <FleetTable rows={matching.slice((Math.min(page,Math.max(1,Math.ceil(matching.length/size)))-1)*size,Math.min(page,Math.max(1,Math.ceil(matching.length/size)))*size)}/>
       <div className="toolbar"><select aria-label="Sahifadagi uskunalar soni" value={size} onChange={e=>{setSize(Number(e.target.value));setPage(1);}}>{[10,25,50,100].map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select><button disabled={page<=1} onClick={()=>setPage(page-1)}>Oldingi sahifa</button><button disabled={page*size>=matching.length} onClick={()=>setPage(page+1)}>Keyingi sahifa</button></div>
     </Panel>
@@ -396,7 +399,7 @@ function EquipmentDetail({data,mutate}:{data:Data;mutate:Mutation}) {
   return <>
     <Panel title={row.id+' · '+uz(row.name)} sub={[uz(row.site),lineName(row.line),row.model,format(row.hours)+' soat'].filter(Boolean).join(' · ')} extra={<Badge value={row.status}/>}>
       <div className="toolbar"><button onClick={()=>setForm(form==='edit'?'':'edit')}>Tahrirlash</button><button onClick={()=>setForm(form==='reading'?'':'reading')}>O‘lchov qo‘shish</button>
-        <button className="primary" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await mutate(path+'/analyze',{});}catch(failure){setError(toMessage(failure));}finally{setBusy(false);}}}>Tahlil qilish</button>
+        <button className="primary" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await mutate(path+'/analyze',{});navigate('?tab=AI+Analysis');}catch(failure){setError(toMessage(failure));}finally{setBusy(false);}}}>Tahlil qilish</button>
         {alert&&<Link to="?tab=AI+Analysis">Dalillarni ko‘rish →</Link>}
       </div>
       {error&&<p className="error" role="alert">{uz(error)}</p>}
@@ -413,7 +416,7 @@ function EquipmentDetail({data,mutate}:{data:Data;mutate:Mutation}) {
       <Table head={['Equipment','Site','Hours','Latest sensor value']} rows={detail.similar.map(item=>[<Link to={'/equipment/'+item.id}>{item.id}</Link>,item.site,item.hours,item.latest?.[sensor]??'—'])}/>
     </Panel>}
     {tab==='AI Analysis'&&<>
-      <Predictions data={data} equipment={row.id}/>
+      <Predictions data={data} equipment={row.id} mutate={mutate}/>
       <Panel title="Ta’mirlash holati"><div className="toolbar">
         {data.pipeline.filter(item=>item.equipment===row.id).map(item=><Link key={item.id} to={'/pipeline?case='+item.id}>{item.id} · {uz(data.stages[item.stage])}</Link>)}
         {alert&&row.id!=='PUMP-104'&&!data.pipeline.some(item=>item.equipment===row.id&&item.stage<6)&&<button className="primary" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{const result=await mutate('/pipeline',{equipment:row.id});const own=result.pipeline.find(item=>item.equipment===row.id&&item.stage<6);if(own)navigate('/pipeline?case='+own.id);}catch(failure){setError(toMessage(failure));}finally{setBusy(false);}}}>Ta’mirlash holatini ochish</button>}
@@ -424,10 +427,13 @@ function EquipmentDetail({data,mutate}:{data:Data;mutate:Mutation}) {
     {tab==='History'&&<Panel title="Uskunaga xizmat ko‘rsatish tarixi"><RepairTable rows={detail.history}/><Table head={['Latest work','Status','Date','Confirmed cause']} rows={data.work.filter(item=>item.equipment===row.id).map(item=>[item.team,item.status,item.date,item.cause??'—'])}/></Panel>}
   </>;
 }
-function Predictions({data,equipment}:{data:Data;equipment:string}) {
+function Predictions({data,equipment,mutate}:{data:Data;equipment:string;mutate:Mutation}) {
   const alerts=data.alerts.filter(row=>row.equipment===equipment);
+  const neural=data.neuralResults?.find(row=>row.equipment===equipment);
+  const [reviewError,setReviewError]=useState('');
   return <Panel title="Og‘ish dalillari" sub="Barqaror z-bali va namoyish chegaralari · Nosozlik ehtimoli aniqlanmagan">
-    {!alerts.length&&<div className="empty">Og‘ish qayd etilmagan. O‘lchovlarni ichki tarix bilan solishtirish uchun tahlilni boshlang.</div>}
+    {neural&&<article className="alert-record"><h3>Neyron tarmoq · namoyish modeli</h3><p>{neural.anomaly?'So‘nggi o‘lchovlarda og‘ish aniqlandi':'So‘nggi o‘lchovlarda barqaror og‘ish aniqlanmadi'} · ball {neural.score.toFixed(4)} · chegara {neural.threshold.toFixed(4)}</p><p>Model: {neural.version} · o‘qitish: {neural.trainingCount} yozuv · tekshirish: {neural.validationCount} yozuv</p><Table head={['Datchik','Tiklash xatosi']} rows={Object.entries(neural.contributions).sort((a,b)=>b[1]-a[1]).map(([key,value])=>[uz(key),value.toFixed(5)])}/><p className="callout">Sun’iy ma’lumotlarda o‘qitilgan prototip. Haqiqiy nosozliklarda aniqligi tekshirilmagan; nosozlik ehtimoli emas.</p><div className="toolbar"><button onClick={async()=>{try{setReviewError('');await mutate('/equipment/'+equipment+'/review',{decision:'confirmed'});}catch(error){setReviewError(toMessage(error));}}}>Muhandis tasdiqladi</button><button onClick={async()=>{try{setReviewError('');await mutate('/equipment/'+equipment+'/review',{decision:'rejected'});}catch(error){setReviewError(toMessage(error));}}}>Muhandis rad etdi</button></div>{reviewError&&<p className="error">{uz(reviewError)}</p>}</article>}
+    {!alerts.length&&!neural&&<div className="empty">Og‘ish qayd etilmagan. O‘lchovlarni ichki tarix bilan solishtirish uchun tahlilni boshlang. Neyron model uchun kamida 30 ta to‘liq o‘lchov kerak.</div>}
     {alerts.map(alert=><article className="alert-record" key={alert.equipment}>
       <div className="toolbar"><Link to={'/equipment/'+alert.equipment}><strong>{alert.equipment}</strong></Link><Badge value={alert.reviewed?'Confirmed':'Pending review'}/><span>Eng yuqori og‘ish bali <b>{alert.score.toFixed(2)}</b></span></div>
       <Table head={['Measurement','Latest','Historical median','Demo threshold','Signal']} rows={Object.entries(alert.evidence).filter(([,v])=>v.persistent||v.thresholdAlert).map(([key,v])=>[key,v.value+' '+sensors[key as Sensor],v.baseline.toFixed(2),v.threshold,[v.persistent?'Persistent anomaly':'',v.thresholdAlert?'Threshold exceeded':''].filter(Boolean).join(' · ')])}/>
@@ -450,6 +456,7 @@ function Inventory({data,mutate}:{data:Data;mutate:Mutation}) {
   const forecast=tab==='Demand Forecast';
   return <>
     <div className="tabs">{['Stock Balance','Demand Forecast','Shortages','Dead Stock','Reservations','Stock Movements'].map(name=><button className={tab===name?'active':''} key={name} onClick={()=>{setTab(name);setPage(0);}}>{uz(name)}</button>)}</div>
+    <Panel title="Как читать запасы и прогноз"><p>Свободно = физический остаток − резерв − блокировка. Остаток после работ = свободно − потребность подтверждённых заявок. Отрицательное значение означает дефицит. Ожидаемые поставки показаны отдельно и не прибавляются к остатку.</p><p>Прогноз расхода на 30 дней = расход за последние 90 дней ÷ 3, с округлением вверх и не ниже потребности заявок. Низкий и высокий сценарии используют 50% и 150% среднего расхода. Это расчёт по истории, а не нейросетевой прогноз.</p><p>Откройте «Прогноз потребности», найдите деталь и сравните расход со свободным запасом. При дефиците проверьте заявки на ремонт и перейдите в «Закупки». Данные демонстрационные; история расхода сейчас создаётся автоматически.</p></Panel>
     {tab==='Stock Movements'?<Panel title="Zaxira harakati"><Table head={['Part','Movement','Units','Date / Status']} rows={[
       ...data.transfer.map(row=>[row.part,'Internal transfer',row.quantity,row.arrival+' · '+row.status]),
       ...data.consumption.map(row=>[row.part,'Maintenance consumption',row.quantity,'Completed']),
@@ -551,16 +558,19 @@ function Analytics({data}:{data:Data}) {
   </>;
 }
 function Assistant({data,language}:{data:Data;language:string}) {
-  const context=new URLSearchParams(useLocation().search).get('context')||'PUMP-104';
+  const requested=new URLSearchParams(useLocation().search).get('context')||'PUMP-104';
+  const [context,setContext]=useState(requested);
+  useEffect(()=>{setContext(requested);setMessages([]);},[requested]);
   const [question,setQuestion]=useState('');
   const [messages,setMessages]=useState<{question:string;answer:string}[]>([]);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
-  return <Panel title="MAYA yordamchisi" sub={'OpenRouter · synthetic context: '+context} extra={<Badge value={data.provider?'Configured':'Unavailable'}/>}>
+  return <Panel title="MAYA yordamchisi" sub={'Оборудование: '+context} extra={<Badge value={data.provider?'Configured':'Unavailable'}/>}>
+    <div className="toolbar"><label>Оборудование <select value={context} onChange={e=>{setContext(e.target.value);setMessages([]);}}>{data.fleet.map(asset=><option key={asset.id} value={asset.id}>{asset.id} · {uz(asset.type)}</option>)}</select></label><p>Выберите оборудование и спросите о показаниях, отклонениях или истории ремонта.</p></div>
     {!data.provider?<div className="empty">Jonli javoblar uchun serverda OPENROUTER_API_KEY ni sozlang.</div>:<>
-      <div className="chat-log" aria-live="polite">{messages.map((row,i)=><article key={i}><b>{row.question}</b><p>{row.answer}</p></article>)}</div>
+      <div className="chat-log" aria-live="polite">{messages.map((row,i)=><article key={i}><b>{row.question}</b><div className="chat-answer">{row.answer.split('\n').map((line,j)=><p key={j}>{line.split(/(\*\*[^*]+\*\*)/g).map((part,k)=>part.startsWith('**')?<strong key={k}>{part.slice(2,-2)}</strong>:part.replace(/^#{1,6}\s*/,''))}</p>)}</div></article>)}</div>
       <form className="toolbar" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{const reply=await api<{answer:string}>('/chat',{question,language,context});setMessages(prev=>[...prev,{question,answer:reply.answer}]);setQuestion('');}catch(failure){setError(toMessage(failure));}finally{setBusy(false);}}}>
-        <input maxLength={120} required aria-label="Savol" placeholder="PUMP-104 da nima o‘zgardi?" value={question} onChange={e=>setQuestion(e.target.value)}/><button disabled={busy} className="primary">{busy?'Waiting…':'Ask MAYA'}</button>
+        <input maxLength={120} required aria-label="Savol" placeholder={context+' — что изменилось?'} value={question} onChange={e=>setQuestion(e.target.value)}/><button disabled={busy} className="primary">{busy?'Waiting…':'Ask MAYA'}</button>
       </form>
       {error&&<p className="error" role="alert">{uz(error)}</p>}
     </>}
@@ -656,7 +666,13 @@ function App() {
   const [collapsed,setCollapsed]=useState(false);
   const [mobile,setMobile]=useState(false);
   const [notifications,setNotifications]=useState(false);
-  const language='uz';
+  const language=currentLanguage();
+  useEffect(()=>{
+    const root=document.getElementById('root');if(!root)return;
+    const observer=new MutationObserver(()=>{localizePage(root);observer.takeRecords();});
+    localizePage(root);observer.observe(root,{subtree:true,childList:true,characterData:true});
+    return()=>observer.disconnect();
+  },[]);
   const location=useLocation();
   const navigate=useNavigate();
   const page=nav.find(row=>row[0]!=='/'&&location.pathname.startsWith(row[0]))||nav[0];
@@ -703,7 +719,7 @@ function App() {
       <Link to="/" className="brand" onClick={()=>setMobile(false)}><span className="mark">{icon('pulse-line')}</span><span className="brand-text"><strong>MAYA</strong><small>Sanoat tahlili</small></span></Link>
       <nav aria-label="Asosiy menyu">{nav.map((row,i)=><div key={row[0]}>
         {[0,2,4,6,8].includes(i)&&<small className="nav-group">{uz(({0:'WORKSPACE',2:'ASSET MANAGEMENT',4:'SUPPLY CHAIN',6:'INTELLIGENCE',8:'SYSTEM'})[i]??'')}</small>}
-        <NavLink to={row[0]} end={row[0]==='/'} title={localized(row)} onClick={()=>setMobile(false)}>{icon(row[4])}<span>{localized(row)}</span></NavLink>
+        <NavLink to={row[0]} end={row[0]==='/'} title={localized(row)} onClick={()=>setMobile(false)}>{icon(row[4])}<span className={row[0]==='/ai-assistant'?'nav-ai-label':''}>{localized(row)}</span></NavLink>
       </div>)}</nav>
       <footer><span className="status-dot"/><span>Mahalliy namoyish <small>v1.0 · Sun’iy ma’lumotlar</small></span></footer>
     </aside>
@@ -715,6 +731,7 @@ function App() {
       {normalized&&<div className="popover search-results">{results.length?results.map((row,i)=><Link key={i} to={row.path} onClick={()=>setQuery('')}>{uz(row.label)}</Link>):<p>Natija topilmadi.</p>}</div>}</div>
       <select aria-label="Maydon" className="site" value={site} onChange={e=>setSite(e.target.value)}><option value="">Barcha maydonlar</option>{data?.sites.map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select>
       <ThemeControl/>
+      <select aria-label="Язык" value={language} onChange={e=>{localStorage.setItem('maya-language',e.target.value);window.location.reload();}}><option value="ru">Русский</option><option value="uz">O‘zbekcha</option></select>
       <div className="notifications"><button className="icon" aria-expanded={notifications} aria-label="Bildirishnomalar" onClick={()=>setNotifications(!notifications)}>{icon('notification-3-line')}</button>
         {notifications&&data&&<div className="popover"><b>Faollik</b><Activity data={data}/></div>}
       </div>

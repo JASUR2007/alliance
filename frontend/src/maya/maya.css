@@ -16,6 +16,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .nav-group{display:block;margin:15px 8px 5px;color:var(--muted);font-size:9px;font-weight:750;letter-spacing:.11em}
 nav a{display:flex;gap:10px;align-items:center;min-height:37px;color:var(--muted);padding:7px 8px;margin:2px 0;border-radius:6px;font-weight:550;white-space:nowrap}
 nav a i{font-size:16px}nav a.active,nav a:hover{background:var(--blue-tint);color:var(--blue);text-decoration:none}
+.nav-ai-label{font-size:12px}
+.chat-log{padding:16px;display:grid;gap:18px;max-height:65vh;overflow:auto}.chat-log article{border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--surface)}.chat-log article>b{display:block;color:var(--blue);margin-bottom:12px}.chat-answer{max-width:85ch;font-size:14px;line-height:1.75;overflow-wrap:anywhere}.chat-answer p{margin:6px 0}.chat-log+.toolbar{display:flex;padding:16px;border-top:1px solid var(--line)}.chat-log+.toolbar input{flex:1;min-width:0;max-width:none}
 .sidebar footer{display:flex;align-items:flex-start;gap:8px;padding:12px 5px 0;border-top:1px solid var(--line);margin-top:auto;font-weight:650;white-space:nowrap}
 .sidebar footer small,.activity small,td small{display:block;color:var(--muted);font-size:11px;font-weight:400}
 .status-dot{width:7px;height:7px;border-radius:50%;background:#12ad87;display:inline-block;flex:none}.sidebar .status-dot{margin-top:6px}

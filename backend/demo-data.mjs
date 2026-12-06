@@ -96,7 +96,9 @@ export async function extendDemo(db, transaction) {
     }
     for(let i=0;i<suppliers;i++) (await db.prepare('INSERT INTO maya_supplier VALUES(?,?,?)').run('SUP-'+(i+1),['Central','North','South','Valley','Steppe'][i%5]+' Industrial Supply '+(i+1),3+i%18));
     for(let i=0;i<purchases;i++) (await db.prepare('INSERT INTO maya_purchase VALUES(?,?,?,?,?,?,?)').run('PO-'+(1001+i),parts[i%parts.length],'SUP-'+(i%suppliers+1),makeDate(i<12?i+2:-1-i%(days-1)),1+i%8,900000+i%19*500000,i<12?'Incoming':'Received'));
-    const candidates=assets.filter(row=>row.id!=='PUMP-104').sort((a,b)=>Number(a.type!=='Pump')-Number(b.type!=='Pump'));
+    const groups=kinds.map(([,type])=>assets.filter(row=>row.id!=='PUMP-104'&&row.type===type));
+    const candidates=[];
+    for(let i=0;candidates.length<assets.length-1;i++)for(const group of groups)if(group[i])candidates.push(group[i]);
     for(let i=0;i<cases;i++){
       const asset=candidates[i];
       const stage=i%4;

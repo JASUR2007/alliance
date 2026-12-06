@@ -1,3 +1,4 @@
+import {currentLanguage,translate} from './language';
 export const uzbek: Record<string,string> = {
   "Enter a valid date.": "Haqiqiy sanani kiriting.",
   "Equipment not found.": "Uskuna topilmadi.",
@@ -29,7 +30,7 @@ export const uzbek: Record<string,string> = {
   "Inventory": "Zaxiralar",
   "Procurement": "Xaridlar",
   "Reports & Analytics": "Hisobotlar va tahlil",
-  "AI Assistant": "Sun’iy intellekt yordamchisi",
+  "AI Assistant": "MAYA yordamchisi",
   "Data Sources": "Ma’lumot manbalari",
   "Settings": "Sozlamalar",
   "Normal operation": "Me’yoriy ishlash",
@@ -489,6 +490,7 @@ export const uzbek: Record<string,string> = {
 };
 
 export function uz(value: string): string {
+  if(currentLanguage()==='ru')return translate(value);
   const exact = uzbek[value];
   if (exact) return exact;
   const contract = value.match(/^(CSV row \d+: |[A-Z0-9-]+ · )(.+)$/);
