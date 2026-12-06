@@ -307,6 +307,15 @@ function Pipeline({data,mutate,openDemo,site}:{data:Data;mutate:Mutation;openDem
   const navigate=useNavigate();
   const {search}=useLocation();
   const selected=data.pipeline.find(row=>row.id===new URLSearchParams(search).get('case'));
+  useEffect(()=>{
+    if(!selected)return;
+    const previous=document.activeElement as HTMLElement|null;
+    const overflow=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    const close=(event:KeyboardEvent)=>{if(event.key==='Escape')navigate('/pipeline');};
+    document.addEventListener('keydown',close);
+    return()=>{document.body.style.overflow=overflow;document.removeEventListener('keydown',close);previous?.focus();};
+  },[selected?.id,navigate]);
   const [mode,setMode]=useState('Table');
   const [severity,setSeverity]=useState('');
   const [team,setTeam]=useState('');
@@ -340,7 +349,7 @@ function Pipeline({data,mutate,openDemo,site}:{data:Data;mutate:Mutation;openDem
       {mode==='Table'?<Table head={['Case','Equipment','Issue','Severity','Part','Team','Due','Stage']} rows={matching.map(row=>[<button onClick={()=>go(row.id)}>{row.id}</button>,row.equipment,row.issue,<Badge value={row.severity}/>,row.part??'—',row.team,row.due,data.stages[row.stage]])}/>:<div className="kanban">{data.stages.map((stage,index)=><section key={stage}><h3>{uz(stage)} <small>{matching.filter(row=>row.stage===index).length}</small></h3>
         {matching.filter(row=>row.stage===index).map(row=><button className="case-card" key={row.id} onClick={()=>go(row.id)}><span><b>{row.equipment}</b><Badge value={row.severity}/></span><strong>{uz(row.issue)}</strong><small>{row.id} · {row.part??'Mos ehtiyot qism yo‘q'} · {row.due}</small></button>)}</section>)}</div>}
     </Panel>
-    {selected&&<div className="drawer-backdrop"><section className="drawer" role="dialog" aria-modal="true" aria-label="Ta’mirlash holati tafsilotlari">
+    {selected&&<div className="drawer-backdrop" onClick={event=>{if(event.target===event.currentTarget)navigate('/pipeline');}}><section className="drawer" role="dialog" aria-modal="true" aria-label="Ta’mirlash holati tafsilotlari">
       <Panel title={selected.id+' · '+selected.equipment} sub={uz(selected.issue)} extra={<button onClick={()=>navigate('/pipeline')} aria-label="Holatni yopish">Yopish</button>}>
         <div className="toolbar"><Badge value={data.stages[selected.stage]}/><Badge value={selected.severity}/><span>{selected.team} · {selected.due}</span></div>
         <Table head={['Required part','Available','Reserved for case','Readiness']} rows={[[selected.part??'—',part?.available??'—',selected.held,selected.held?'Reserved':part?.available?'Available':'Check stock']]}/>
@@ -574,7 +583,7 @@ function Assistant({data,language}:{data:Data;language:string}) {
   return <Panel title="MAYA yordamchisi" sub={'Оборудование: '+context} extra={<Badge value={data.provider?'Configured':'Unavailable'}/>}>
     <div className="toolbar"><label>Оборудование <select value={context} onChange={e=>{setContext(e.target.value);setMessages([]);}}>{data.fleet.map(asset=><option key={asset.id} value={asset.id}>{asset.id} · {uz(asset.type)}</option>)}</select></label><p>Выберите оборудование и спросите о показаниях, отклонениях или истории ремонта.</p></div>
     {!data.provider?<div className="empty">Jonli javoblar uchun serverda OPENROUTER_API_KEY ni sozlang.</div>:<>
-      <div className="chat-log" aria-live="polite">{messages.map((row,i)=><article key={i}><b>{row.question}</b><div className="chat-answer">{row.answer.split('\n').map((line,j)=><p key={j}>{line.split(/(\*\*[^*]+\*\*)/g).map((part,k)=>part.startsWith('**')?<strong key={k}>{part.slice(2,-2)}</strong>:part.replace(/^#{1,6}\s*/,''))}</p>)}</div></article>)}</div>
+      <div className="chat-log" aria-live="polite">{!messages.length&&<div className="assistant-welcome"><span className="assistant-symbol">{icon('sparkling-2-line')}</span><h3>{language==='ru'?'Чем помочь с оборудованием?':'Uskuna bo‘yicha qanday yordam kerak?'}</h3><p>{context}</p><div className="question-suggestions">{(language==='ru'?['Что изменилось в показаниях?','Какие отклонения требуют проверки?','Покажи историю ремонтов.']:['O‘lchovlarda nima o‘zgardi?','Qaysi og‘ishlarni tekshirish kerak?','Ta’mirlash tarixini ko‘rsat.']).map(text=><button key={text} onClick={()=>setQuestion(text)}>{text}</button>)}</div></div>}{messages.map((row,i)=><article key={i}><b>{row.question}</b><div className="chat-answer">{row.answer.split('\n').map((line,j)=><p key={j}>{line.split(/(\*\*[^*]+\*\*)/g).map((part,k)=>part.startsWith('**')?<strong key={k}>{part.slice(2,-2)}</strong>:part.replace(/^#{1,6}\s*/,''))}</p>)}</div></article>)}</div>
       <form className="toolbar" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{const reply=await api<{answer:string}>('/chat',{question,language,context});setMessages(prev=>[...prev,{question,answer:reply.answer}]);setQuestion('');}catch(failure){setError(toMessage(failure));}finally{setBusy(false);}}}>
         <input maxLength={120} required aria-label="Savol" placeholder={context+' — что изменилось?'} value={question} onChange={e=>setQuestion(e.target.value)}/><button disabled={busy} className="primary">{busy?'Waiting…':'Ask MAYA'}</button>
       </form>
@@ -749,7 +758,7 @@ function App() {
     </header>
     <main>
       <div className="page-head"><div><div className="eyebrow"><span className="status-dot"/> NKMK · NAMOYISH MUHITI</div><h1>{localized(page)}</h1><p>{uz(headerDescriptions[page[0]])}</p></div>
-        <Link className="button primary" to="/" onClick={()=>setRunning(true)}>{icon('play-circle-line')} Namoyishni boshlash</Link>
+        <Link className="button primary start-demo" to="/" onClick={()=>setRunning(true)}>{icon('play-circle-line')} Namoyishni boshlash</Link>
       </div>
       {notice&&<div role="status" className="toast">{uz(notice)}<button className="icon" aria-label="Bildirishnomani yopish" onClick={()=>setNotice('')}>{icon('close-line')}</button></div>}
       {failure&&<div className="error" role="alert">{uz(failure)} <button onClick={()=>void load()}>Qayta urinish</button></div>}
