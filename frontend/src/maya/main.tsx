@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { StrictMode, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -57,6 +57,56 @@ const actions = ['Simulate degradation','Run statistical analysis','Confirm engi
 const format = (value:number) => new Intl.NumberFormat('uz-Latn-UZ').format(value);
 const money = (value:number) => format(value) + ' so‘m';
 const icon = (name:string) => <i className={'ri-'+name} aria-hidden="true"/>;
+const lineName = (value?:string) => value?.replace(/^LINE-(\d+)$/, '$1-liniya');
+
+const themes = {
+  light: {label:'Yorug‘', description:'Yorug‘ ko‘rinish', icon:'sun-line'},
+  dark: {label:'Qorong‘i', description:'Qorong‘i ko‘rinish', icon:'moon-line'},
+  system: {label:'Tizim', description:'Qurilma sozlamasiga mos', icon:'computer-line'},
+};
+type Theme = keyof typeof themes;
+
+function ThemeControl() {
+  const [theme,setTheme] = useState<Theme>(() => {
+    const saved=localStorage.getItem('maya-theme');
+    return saved==='light'||saved==='dark'?saved:'system';
+  });
+  const [open,setOpen]=useState(false);
+  const root=useRef<HTMLDivElement>(null);
+  const trigger=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    localStorage.setItem('maya-theme',theme);
+    const preference=window.matchMedia('(prefers-color-scheme: dark)');
+    const apply=()=>{ document.documentElement.dataset.theme=theme==='system'?(preference.matches?'dark':'light'):theme; };
+    apply();
+    if (theme==='system') preference.addEventListener('change',apply);
+    return()=>preference.removeEventListener('change',apply);
+  },[theme]);
+  useEffect(()=>{
+    if (!open) return;
+    const dismiss=(event:PointerEvent)=>{if(event.target instanceof Node&&!root.current?.contains(event.target))setOpen(false);};
+    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){setOpen(false);trigger.current?.focus();}};
+    document.addEventListener('pointerdown',dismiss);
+    document.addEventListener('keydown',escape);
+    return()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',escape);};
+  },[open]);
+  return <div className="theme-control" ref={root}>
+    <button ref={trigger} className="theme-trigger" type="button" aria-label="Mavzuni almashtirish" aria-expanded={open} aria-controls="theme-picker" onClick={()=>setOpen(!open)}>
+      {icon(themes[theme].icon)}<span>{themes[theme].label}</span>{icon('arrow-down-s-line')}
+    </button>
+    {open&&<fieldset id="theme-picker" className="theme-picker">
+      <legend>Ko‘rinish mavzusi</legend>
+      {(Object.keys(themes) as Theme[]).map(value=><label className="theme-choice" key={value}>
+        <input type="radio" name="maya-theme" checked={theme===value} onClick={()=>{
+          setTheme(value);setOpen(false);trigger.current?.focus();
+        }} onChange={()=>setTheme(value)}/>
+        <span className={'theme-preview preview-'+value} aria-hidden="true">{icon(themes[value].icon)}</span>
+        <span><b>{themes[value].label}</b><small>{themes[value].description}</small></span>
+        {theme===value&&icon('check-line')}
+      </label>)}
+    </fieldset>}
+  </div>;
+}
 function toMessage(error:unknown) { return error instanceof Error ? error.message : 'Request failed.'; }
 
 async function api<T>(path:string, body?:unknown, method='POST'):Promise<T> {
@@ -112,7 +162,7 @@ function GroupBars({data,fields,label}:{data:object[];fields:string[];label:stri
 function FleetTable({rows}:{rows:Equipment[]}) {
   return <Table head={['Equipment','Type / Model','Site / Line','Hours','Temp.','Vibration','Anomaly','Status']} rows={rows.map(row=>[
     <Link to={'/equipment/'+row.id}><strong>{row.id}</strong><small>{uz(row.name)}</small></Link>,
-    row.type+' · '+row.model,<>{row.site}<small>{row.line}</small></>,format(row.hours)+' soat',
+    <>{uz(row.type)}<small>{row.model}</small></>,<span className="equipment-site">{uz(row.site)}<small>{lineName(row.line)}</small></span>,format(row.hours)+' soat',
     row.latest?row.latest.temperature+' °C':'—',row.latest?row.latest.vibration+' mm/s':'—',row.anomaly?.toFixed(1)??'—',<Badge value={row.status}/>,
   ])}/>;
 }
@@ -275,11 +325,11 @@ function EquipmentPage({fleet,mutate}:{fleet:Equipment[];mutate:Mutation}) {
   const [adding,setAdding]=useState(false);
   const [page,setPage]=useState(1);
   const [size,setSize]=useState(25);
-  const matching=fleet.filter(row=>[row.id,row.name,row.type,row.status].some(field=>field.toLowerCase().includes(query.toLowerCase())))
+  const matching=fleet.filter(row=>[row.id,row.name,row.type,row.status,row.site,lineName(row.line)??''].some(field=>[field,uz(field)].some(value=>value.toLowerCase().includes(query.trim().toLowerCase()))))
     .sort((a,b)=>sort==='hours'?b.hours-a.hours:a.id.localeCompare(b.id));
   return <>
     {adding&&<Panel title="Uskuna qo‘shish"><ObjectForm fields={equipmentFields} onSubmit={async body=>{await mutate('/equipment',body);setAdding(false);}}/></Panel>}
-    <Panel title="Uskunalar reyestri" sub={matching.length+' ta yozuv'} extra={<button className="primary" onClick={()=>setAdding(!adding)}>{adding?'Close form':'Add equipment'}</button>}>
+    <Panel title="Uskunalar reyestri" sub={matching.length+' ta yozuv'} extra={<button className="primary" aria-expanded={adding} onClick={()=>setAdding(!adding)}>{icon(adding?'close-line':'add-line')}{adding?'Shaklni yopish':'Uskuna qo‘shish'}</button>}>
       <div className="toolbar"><input aria-label="Uskunalarni filtrlash" placeholder="Uskuna qidirish" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/><select aria-label="Uskunalarni saralash" value={sort} onChange={e=>setSort(e.target.value)}><option value="id">Uskuna ID</option><option value="hours">Eng ko‘p ishlagan</option></select><button onClick={()=>exportCSV('maya-equipment',['id','name','type','site','model','hours'],matching.map(row=>[row.id,row.name,row.type,row.site,row.model,row.hours]))}>CSV yuklab olish</button></div>
       <FleetTable rows={matching.slice((Math.min(page,Math.max(1,Math.ceil(matching.length/size)))-1)*size,Math.min(page,Math.max(1,Math.ceil(matching.length/size)))*size)}/>
       <div className="toolbar"><select aria-label="Sahifadagi uskunalar soni" value={size} onChange={e=>{setSize(Number(e.target.value));setPage(1);}}>{[10,25,50,100].map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select><button disabled={page<=1} onClick={()=>setPage(page-1)}>Oldingi sahifa</button><button disabled={page*size>=matching.length} onClick={()=>setPage(page+1)}>Keyingi sahifa</button></div>
@@ -304,7 +354,7 @@ function EquipmentDetail({data,mutate}:{data:Data;mutate:Mutation}) {
   const latest=detail.readings.at(-1);
   const alert=data.alerts.find(item=>item.equipment===id);
   return <>
-    <Panel title={row.id+' · '+row.name} sub={row.site+' / '+row.model+' / '+format(row.hours)+' soat'} extra={<Badge value={row.status}/>}>
+    <Panel title={row.id+' · '+uz(row.name)} sub={[uz(row.site),lineName(row.line),row.model,format(row.hours)+' soat'].filter(Boolean).join(' · ')} extra={<Badge value={row.status}/>}>
       <div className="toolbar"><button onClick={()=>setForm(form==='edit'?'':'edit')}>Tahrirlash</button><button onClick={()=>setForm(form==='reading'?'':'reading')}>O‘lchov qo‘shish</button>
         <button className="primary" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await mutate(path+'/analyze',{});}catch(failure){setError(toMessage(failure));}finally{setBusy(false);}}}>Tahlil qilish</button>
         {alert&&<Link to="?tab=AI+Analysis">Dalillarni ko‘rish →</Link>}
@@ -374,7 +424,7 @@ function Inventory({data,mutate}:{data:Data;mutate:Mutation}) {
       <Panel title="30-day demand scenarios · BRG-A" sub="90-day historical mean with low/base/high assumptions"><GroupBars data={[{part:bearing.id,Low:bearing.forecast.low,Base:bearing.forecast.base,High:bearing.forecast.high}]} fields={['Low','Base','High']} label="part"/></Panel>
       <Panel title="BRG-A tarixiy sarfi" sub="Qayd etilgan sun’iy zaxira sarfi"><GroupBars data={bearing.history.map(row=>({date:row.date.slice(5),Units:row.quantity}))} fields={['Units']} label="date"/></Panel>
     </div>}
-    <Panel title={tab==='Stock Balance'?'Inventory by warehouse':tab} sub={tab==='Dead Stock'?'Review candidates with no recorded consumption or committed demand. Verify criticality before disposition.':'Available = physical − reserved − blocked'} extra={<button className="primary" onClick={()=>setAdding(!adding)}>{adding?'Close form':'Add spare part'}</button>}>
+    <Panel title={tab==='Stock Balance'?'Inventory by warehouse':tab} sub={tab==='Dead Stock'?'Review candidates with no recorded consumption or committed demand. Verify criticality before disposition.':'Available = physical − reserved − blocked'} extra={<button className="primary" onClick={()=>setAdding(!adding)}>{icon(adding?'close-line':'add-line')}{adding?'Shaklni yopish':'Ehtiyot qism qo‘shish'}</button>}>
       <div className="toolbar"><input aria-label="Zaxiradan qidirish" placeholder="Ehtiyot qism yoki omborni qidirish" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/><button onClick={()=>exportCSV('maya-inventory',['part','warehouse','available','demand','shortage'],scoped.map(row=>[row.id,row.warehouse,row.available,row.demand,row.shortage]))}>CSV yuklab olish</button></div>
       {forecast?<Table head={['Part','7-day estimate','30-day base','90-day estimate','Committed','Low / High','Replenish']} rows={portion.map(row=>[row.id,Math.ceil(row.forecast.base*7/30),row.forecast.base,row.forecast.base*3,row.demand,row.forecast.low+' / '+row.forecast.high,row.replenish])}/>:
         <Table head={['Part','Warehouse','Physical','Reserved','Blocked','Available','Incoming','Projected','Shortage','Action']} rows={portion.map(row=>[<strong>{row.id}<small>{uz(row.name)}</small></strong>,row.warehouse,row.physical,row.reserved,row.blocked,row.available,row.incoming,row.projected,row.shortage?<Badge value="Shortage"/>:0,<button onClick={()=>{setEditing(row);window.scrollTo(0,0);}}>Tahrirlash</button>])}/>}
@@ -545,14 +595,12 @@ function App() {
   const [mobile,setMobile]=useState(false);
   const [notifications,setNotifications]=useState(false);
   const language='uz';
-  const [dark,setDark]=useState(localStorage.getItem('maya-theme')==='dark');
   const location=useLocation();
   const navigate=useNavigate();
   const page=nav.find(row=>row[0]!=='/'&&location.pathname.startsWith(row[0]))||nav[0];
   const localized=(row:string[])=>uz(row[1]);
   const load=()=>api<Data>('/dashboard').then(value=>{setData(value);setFailure('');}).catch(error=>setFailure(toMessage(error)));
   useEffect(()=>{void load();},[]);
-  useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('maya-theme',dark?'dark':'light');},[dark]);
   useEffect(()=>{if (!notice) return;const timer=window.setTimeout(()=>setNotice(''),5500);return()=>window.clearTimeout(timer);},[notice]);
   const mutate:Mutation=async(path,body,method)=>{
     const value=await api<Data>(path,body,method);
@@ -570,11 +618,11 @@ function App() {
   const fleet=data?.fleet.filter(row=>!site||row.site===site)??[];
   const normalized=query.trim().toLowerCase();
   const results=normalized&&data?[
-    ...data.fleet.map(row=>({label:row.id+' · '+row.name,path:'/equipment/'+row.id})),
-    ...data.inventory.map(row=>({label:row.id+' · '+row.name,path:'/inventory'})),
+    ...data.fleet.map(row=>({label:row.id+' · '+uz(row.name),path:'/equipment/'+row.id})),
+    ...data.inventory.map(row=>({label:row.id+' · '+uz(row.name),path:'/inventory'})),
     ...data.alerts.map(row=>({label:row.equipment+' · og‘ish ogohlantirishi',path:'/equipment/'+row.equipment+'?tab=AI+Analysis'})),
     ...data.pipeline.map(row=>({label:row.id+' · '+row.equipment+' · '+uz(row.issue),path:'/pipeline?case='+row.id})),
-    ...data.work.map(row=>({label:row.equipment+' · '+row.status+' work order',path:'/maintenance'})),
+    ...data.work.map(row=>({label:row.equipment+' · '+uz(row.status)+' ish topshirig‘i',path:'/maintenance'})),
   ].filter(row=>row.label.toLowerCase().includes(normalized)).slice(0,8):[];
   const headerDescriptions:Record<string,string>={
     '/':'Equipment condition, spare parts readiness and maintenance at a glance.',
@@ -604,7 +652,7 @@ function App() {
       <div className="search"><label>{icon('search-line')}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Uskuna yoki ehtiyot qismni qidirish" aria-label="Umumiy qidiruv"/></label>
       {normalized&&<div className="popover search-results">{results.length?results.map((row,i)=><Link key={i} to={row.path} onClick={()=>setQuery('')}>{uz(row.label)}</Link>):<p>Natija topilmadi.</p>}</div>}</div>
       <select aria-label="Maydon" className="site" value={site} onChange={e=>setSite(e.target.value)}><option value="">Barcha maydonlar</option>{data?.sites.map(value=><option key={value} value={value}>{uz(String(value))}</option>)}</select>
-      <button className="icon" aria-label="Mavzuni almashtirish" aria-pressed={dark} onClick={()=>setDark(!dark)}>{icon(dark?'sun-line':'moon-line')}</button>
+      <ThemeControl/>
       <div className="notifications"><button className="icon" aria-expanded={notifications} aria-label="Bildirishnomalar" onClick={()=>setNotifications(!notifications)}>{icon('notification-3-line')}</button>
         {notifications&&data&&<div className="popover"><b>Faollik</b><Activity data={data}/></div>}
       </div>
